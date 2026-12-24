@@ -23,8 +23,17 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 
 - Account types are Student, Faculty, and HOD. Faculty may serve as mentor, class advisor, or both.
 - Enforce Student → Mentor → Class Advisor → HOD in sequence. Mentor approval sends the request to the advisor. Advisor approval sends it to the HOD, who makes the final decision. Require a reason for every rejection, preserve the entire decision history, and prevent skipped stages or duplicate actions.
-- Class advisors manage their assigned class of approximately 47 students. Mentors manage approximately 14 individually assigned students across departments and sections in the same academic year. HODs see records within their assigned department.
-- Organize virtual folders as Academic Year → Department → Year → Section → Student → Semester. Limit each view to the appropriate assignments and reuse the same student records, applications, and PDFs across views.
+- Class and mentee group sizes vary without fixed counts, mandatory sizes, or hardcoded capacity limits. HODs see records within their assigned department.
+
+## Advisor and mentor workspaces
+
+- Configure departments, academic years, student year levels, sections, and classes as data. CSE, IT, ECE, EEE, MECH, and CIVIL are supported examples, and additional departments must work through the same configuration.
+- Organize advisor folders as Academic Year → Department → Year → Section → Student → Semester. Use virtual, database-backed folders and an original interface inspired by Google Drive.
+- Authorized advisors must eventually be able to create, rename, and archive class folders, add students individually, import students by CSV, enroll existing students, search students, manage semester sheets, and control student PDF download permissions for their assigned classes.
+- Mentors must eventually be able to create groups, search and select existing students across departments and sections in the applicable academic year, add or remove authorized mentee assignments, and view individual semester records.
+- Keep one central student profile with a stable ID. Track class enrollments, advisor assignments, and mentor assignments separately with effective periods. Close an old assignment and create its replacement in one transaction to preserve history. Keep a class folder's academic coordinates and a mentor group's owning mentor and academic year stable while they have history.
+- Prevent duplicate enrollments and conflicting active assignments. Advisors and mentors access the same semester sheet through authorized relationships. Preserve a sheet across class or mentor transfers, and reuse the same student, application, and PDF records in each workspace.
+- Use synthetic test data with varying class and group sizes. CP-002 supplies models, migrations, and tests. Workspace UI, search, CSV import, and role-based workflows belong to later checkpoints.
 
 ## Fines and signatures
 

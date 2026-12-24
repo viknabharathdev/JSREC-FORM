@@ -1,0 +1,237 @@
+from .extensions import db
+
+
+class Department(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(32), nullable=False, unique=True)
+    name = db.Column(db.String(120), nullable=False)
+
+
+class AcademicYear(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(32), nullable=False, unique=True)
+    starts_on = db.Column(db.Date, nullable=False)
+    ends_on = db.Column(db.Date, nullable=False)
+
+    __table_args__ = (
+        db.CheckConstraint("starts_on < ends_on", name="ck_academic_year_dates"),
+    )
+
+
+class YearLevel(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(32), nullable=False, unique=True)
+
+
+class Section(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(32), nullable=False, unique=True)
+
+
+class ClassFolder(db.Model):
+    """A class and its virtual folder share the same identity."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    academic_year_id = db.Column(
+        db.ForeignKey("academic_year.id"), nullable=False, index=True
+    )
+    department_id = db.Column(
+        db.ForeignKey("department.id"), nullable=False, index=True
+    )
+    year_level_id = db.Column(
+        db.ForeignKey("year_level.id"), nullable=False, index=True
+    )
+    section_id = db.Column(db.ForeignKey("section.id"), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    archived_at = db.Column(db.DateTime)
+
+    academic_year = db.relationship(AcademicYear)
+    department = db.relationship(Department)
+    year_level = db.relationship(YearLevel)
+    section = db.relationship(Section)
+
+    __table_args__ = (
+        db.UniqueConstraint(
+            "academic_year_id", "department_id", "year_level_id", "section_id",
+            name="uq_class_folder_coordinates",
+        ),
+        db.UniqueConstraint("id", "academic_year_id", name="uq_class_folder_id_year"),
+    )
+
+
+class Student(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    registration_number = db.Column(db.String(48), nullable=False, unique=True)
+    name = db.Column(db.String(160), nullable=False, index=True)
+
+
+class Faculty(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    staff_code = db.Column(db.String(48), nullable=False, unique=True)
+    name = db.Column(db.String(160), nullable=False)
+
+
+class StudentAcademicYear(db.Model):
+    """The shared student reference for both workspaces within an academic year."""
+
+    student_id = db.Column(db.ForeignKey("student.id"), primary_key=True)
+    academic_year_id = db.Column(
+        db.ForeignKey("academic_year.id"), primary_key=True, index=True
+    )
+
+    student = db.relationship(Student, backref="academic_year_records")
+    academic_year = db.relationship(AcademicYear)
+
+
+class EffectiveAssignment:
+    starts_on = db.Column(db.Date, nullable=False)
+    ends_on = db.Column(db.Date)
+
+    # Unique indexes permit multiple NULL entries for closed assignments.
+    active_slot = db.Column(
+        db.Integer,
+        db.Computed("CASE WHEN ends_on IS NULL THEN 1 ELSE NULL END", persisted=True),
+    )
+
+
+class ClassEnrollment(EffectiveAssignment, db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    student_id = db.Column(db.Integer, nullable=False)
+    academic_year_id = db.Column(db.Integer, nullable=False)
+    class_folder_id = db.Column(db.Integer, nullable=False)
+
+    student_year = db.relationship(StudentAcademicYear, backref="enrollments")
+    class_folder = db.relationship(ClassFolder, backref="enrollments", viewonly=True)
+
+    __table_args__ = (
+        db.ForeignKeyConstraint(
+            ["student_id", "academic_year_id"],
+            ["student_academic_year.student_id", "student_academic_year.academic_year_id"],
+            name="fk_class_enrollment_student_year",
+        ),
+        db.ForeignKeyConstraint(
+            ["class_folder_id", "academic_year_id"],
+            ["class_folder.id", "class_folder.academic_year_id"],
+            name="fk_class_enrollment_folder_year",
+        ),
+        db.Index("ix_class_enrollment_folder_year", "class_folder_id", "academic_year_id"),
+        db.UniqueConstraint(
+            "student_id", "academic_year_id", "active_slot", name="uq_class_enrollment_active"
+        ),
+        db.UniqueConstraint(
+            "student_id", "academic_year_id", "starts_on", name="uq_class_enrollment_start"
+        ),
+        db.CheckConstraint(
+            "ends_on IS NULL OR starts_on < ends_on", name="ck_class_enrollment_dates"
+        ),
+    )
+
+
+class ClassAdvisorAssignment(EffectiveAssignment, db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    class_folder_id = db.Column(db.ForeignKey("class_folder.id"), nullable=False)
+    advisor_id = db.Column(db.ForeignKey("faculty.id"), nullable=False, index=True)
+
+    class_folder = db.relationship(ClassFolder, backref="advisor_assignments")
+    advisor = db.relationship(Faculty, backref="advisor_assignments")
+
+    __table_args__ = (
+        db.UniqueConstraint("class_folder_id", "active_slot", name="uq_class_advisor_active"),
+        db.UniqueConstraint("class_folder_id", "starts_on", name="uq_class_advisor_start"),
+        db.CheckConstraint("ends_on IS NULL OR starts_on < ends_on", name="ck_class_advisor_dates"),
+    )
+
+
+class MentorGroup(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    academic_year_id = db.Column(
+        db.ForeignKey("academic_year.id"), nullable=False, index=True
+    )
+    mentor_id = db.Column(db.ForeignKey("faculty.id"), nullable=False)
+    name = db.Column(db.String(160), nullable=False)
+
+    academic_year = db.relationship(AcademicYear)
+    mentor = db.relationship(Faculty, backref="mentor_groups")
+
+    __table_args__ = (
+        db.UniqueConstraint("id", "academic_year_id", name="uq_mentor_group_id_year"),
+        db.UniqueConstraint(
+            "mentor_id", "academic_year_id", "name", name="uq_mentor_group_owner_year_name"
+        ),
+    )
+
+
+class MentorAssignment(EffectiveAssignment, db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    student_id = db.Column(db.Integer, nullable=False)
+    academic_year_id = db.Column(db.Integer, nullable=False)
+    mentor_group_id = db.Column(db.Integer, nullable=False)
+
+    student_year = db.relationship(StudentAcademicYear, backref="mentor_assignments")
+    group = db.relationship(MentorGroup, backref="assignments", viewonly=True)
+
+    __table_args__ = (
+        db.ForeignKeyConstraint(
+            ["student_id", "academic_year_id"],
+            ["student_academic_year.student_id", "student_academic_year.academic_year_id"],
+            name="fk_mentor_assignment_student_year",
+        ),
+        db.ForeignKeyConstraint(
+            ["mentor_group_id", "academic_year_id"],
+            ["mentor_group.id", "mentor_group.academic_year_id"],
+            name="fk_mentor_assignment_group_year",
+        ),
+        db.Index("ix_mentor_assignment_group_year", "mentor_group_id", "academic_year_id"),
+        db.UniqueConstraint(
+            "student_id", "academic_year_id", "active_slot", name="uq_mentor_assignment_active"
+        ),
+        db.UniqueConstraint(
+            "student_id", "academic_year_id", "starts_on", name="uq_mentor_assignment_start"
+        ),
+        db.CheckConstraint(
+            "ends_on IS NULL OR starts_on < ends_on", name="ck_mentor_assignment_dates"
+        ),
+    )
+
+
+class Semester(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    academic_year_id = db.Column(db.ForeignKey("academic_year.id"), nullable=False)
+    name = db.Column(db.String(48), nullable=False)
+    starts_on = db.Column(db.Date, nullable=False)
+    ends_on = db.Column(db.Date, nullable=False)
+
+    academic_year = db.relationship(AcademicYear)
+
+    __table_args__ = (
+        db.UniqueConstraint("id", "academic_year_id", name="uq_semester_id_year"),
+        db.UniqueConstraint("academic_year_id", "name", name="uq_semester_year_name"),
+        db.CheckConstraint("starts_on < ends_on", name="ck_semester_dates"),
+    )
+
+
+class SemesterSheet(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    student_id = db.Column(db.Integer, nullable=False)
+    academic_year_id = db.Column(db.Integer, nullable=False)
+    semester_id = db.Column(db.Integer, nullable=False)
+    download_enabled = db.Column(db.Boolean, nullable=False, server_default=db.false())
+
+    student_year = db.relationship(StudentAcademicYear, backref="semester_sheets")
+    semester = db.relationship(Semester, viewonly=True)
+
+    __table_args__ = (
+        db.ForeignKeyConstraint(
+            ["student_id", "academic_year_id"],
+            ["student_academic_year.student_id", "student_academic_year.academic_year_id"],
+            name="fk_semester_sheet_student_year",
+        ),
+        db.ForeignKeyConstraint(
+            ["semester_id", "academic_year_id"],
+            ["semester.id", "semester.academic_year_id"],
+            name="fk_semester_sheet_semester_year",
+        ),
+        db.Index("ix_semester_sheet_student_year", "student_id", "academic_year_id"),
+        db.Index("ix_semester_sheet_semester_year", "semester_id", "academic_year_id"),
+        db.UniqueConstraint("student_id", "semester_id", name="uq_semester_sheet_student_term"),
+    )

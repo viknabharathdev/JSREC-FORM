@@ -15,20 +15,33 @@ python -m flask --app jsrec_form run
 
 Open the home page at `http://127.0.0.1:5000/`. An HTTP GET to `/health` returns `{"status":"ok"}` when Flask can serve requests. Both routes work without a running database. The home template loads Bootstrap 5 CSS from jsDelivr.
 
-For local overrides, copy `.env.example` to `.env`. The Flask CLI loads it automatically. Set `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, and `MYSQL_PASSWORD` when a development MySQL database becomes necessary. Keep local credentials in your untracked `.env`. Set a private random `SECRET_KEY` before adding Flask sessions or other signed state. SQLAlchemy constructs the MySQL connection lazily. Flask-Migrate is registered and schema migrations start in CP-002.
+For database development, create an empty MySQL 8.4 database, copy `.env.example` to `.env`, and set `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, and `MYSQL_PASSWORD`. The Flask CLI loads `.env` automatically. Keep credentials in your untracked `.env` and set a private random `SECRET_KEY` before adding Flask sessions or other signed state. Apply the schema with a database user that can run migrations.
+
+```sh
+python -m flask --app jsrec_form db upgrade
+python -m flask --app jsrec_form db check
+```
 
 ```sh
 python -m pytest -q
 ```
 
-The tests exercise the factory, both routes, Jinja inheritance, and extension registration. The testing configuration uses SQLite in memory. A separate test checks that the development configuration builds the MySQL URL and serves the health endpoint without connecting to MySQL.
+The tests cover the Flask foundation and apply the migration to SQLite in memory with foreign keys enabled. Workspace tests use synthetic data and check cross-department mentoring, variable class and group sizes, assignment constraints, transfer history, and shared semester sheets.
+
+## Academic workspace data
+
+Each class folder represents one academic year, department, year level, and section. Its name and archive timestamp are independent of its academic coordinates. A mentor group belongs to one faculty member and academic year, and can include students from multiple departments and sections.
+
+A student has one profile and one shared academic-year record per year. Class enrollments, mentor assignments, and semester sheets reference that record. The database allows one open class enrollment and one open mentor assignment per student per academic year, one open advisor assignment per class, and one sheet per student per semester. A sheet starts with PDF download disabled.
+
+Assignment dates use an inclusive start and an exclusive end. A null end represents an open assignment. To transfer a student or replace an advisor, set the old assignment's end, flush it, then insert the replacement in the same transaction. Later workflows must validate that effective dates are within the academic year and that any backdated periods do not overlap.
 
 ## Checkpoint status
 
 | Checkpoint | Scope | Status |
 | --- | --- | --- |
 | CP-001 | Flask project foundation | Implemented |
-| CP-002 | MySQL database architecture and models | Pending |
+| CP-002 | MySQL database architecture and models | Implemented |
 | CP-003 | Student, Faculty, and HOD dashboards | Pending |
 | CP-004 | Leave and OD application popups | Pending |
 | CP-005 | Faculty assignments and sequential approvals | Pending |
