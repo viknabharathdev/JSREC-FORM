@@ -1,7 +1,7 @@
-from decimal import Decimal
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, session, url_for
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -14,12 +14,23 @@ from .demo import IDENTITIES, load_identity
 from .extensions import begin_write, db
 from .fines import FineConflict, FineError, assign_fine, record_payment, stage_fine, unresolved_fine, verify_payment
 from .models import (
-    AcademicYear, Application, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, Faculty, Fine,
-    MentorAssignment, MentorGroup, PaymentDeclaration, Section, SemesterSheet, Student, StudentAcademicYear, YearLevel,
+    AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, Faculty, Fine,
+    MentorAssignment, MentorGroup, PaymentDeclaration, Section, SemesterSheet, SignatureVersion, Student, StudentAcademicYear, YearLevel,
+)
+from .signatures import (
+    MAX_UPLOAD_BYTES, SignatureError, active_signature, normalize_signature, read_signature, replace_signature,
 )
 
 
 workspace = Blueprint("workspace", __name__, url_prefix="/workspace")
+
+
+@workspace.before_request
+def limit_signature_upload():
+    if request.endpoint == "workspace.signature_settings" and request.method == "POST":
+        request.max_content_length = MAX_UPLOAD_BYTES + 64 * 1024
+
+
 workspace.before_request(load_identity)
 
 
@@ -521,6 +532,7 @@ def review_inbox(stage):
 
 
 def render_review(application, stage, query, error=None, fine_error=None):
+    signature = active_signature(getattr(application, f"{stage}_id"))
     visible_rows = db.session.scalars(
         can_view_review(query, stage).where(Application.sheet_id == application.sheet_id)
         .order_by(Application.submitted_at, Application.id)
@@ -529,6 +541,7 @@ def render_review(application, stage, query, error=None, fine_error=None):
         "workspace/review.html", application=application, stage=stage, visible_rows=visible_rows,
         blocker=review_block(application, stage), error=error, fine_error=fine_error,
         assigned_fine=stage_fine(application, stage), held=unresolved_fine(application, stage),
+        signature=signature,
     )
 
 
@@ -548,7 +561,7 @@ def decide_application(stage, application_id):
     application = db.first_or_404(query.where(Application.id == application_id).with_for_update())
     try:
         record_decision(application, stage, reviewer, request.form.get("decision", ""),
-                        request.form.get("remarks", ""))
+                        request.form.get("remarks", ""), request.form.get("signature_version_id", type=int))
         db.session.commit()
     except InvalidDecision as error:
         db.session.rollback()
@@ -659,3 +672,106 @@ def reviewer_payment(stage, fine_id):
         db.session.rollback()
         return render_template("workspace/payment.html", fine=fine, error=str(error)), 422
     return result("workspace.reviewer_payment", "Payment decision recorded.", stage=stage, fine_id=fine_id)
+
+
+def signature_owner():
+    return stage_reviewer("hod") if g.identity.workspace == "hod" else faculty_member()
+
+
+def render_signature_settings(reviewer, error=None):
+    versions = db.session.scalars(select(SignatureVersion).where(
+        SignatureVersion.reviewer_id == reviewer.id
+    ).order_by(SignatureVersion.id.desc())).all()
+    return render_template("workspace/signature_settings.html", versions=versions, error=error)
+
+
+@workspace.route("/signature-settings", methods=["GET", "POST"])
+def signature_settings():
+    if g.identity.workspace not in ("faculty", "hod"):
+        abort(404)
+    if request.method == "GET":
+        return render_signature_settings(signature_owner())
+    try:
+        data = normalize_signature(request.files.get("signature"))
+    except SignatureError as error:
+        return render_signature_settings(signature_owner(), str(error)), 422
+    begin_write()
+    reviewer = signature_owner()
+    try:
+        replace_signature(reviewer.id, data)
+    except (OSError, IntegrityError):
+        db.session.rollback()
+        abort(503, description="Signature storage is unavailable. Try again later.")
+    return result("workspace.signature_settings", "Signature version activated.")
+
+
+def signature_image(version):
+    try:
+        payload = read_signature(version)
+    except SignatureError:
+        abort(404)
+    return Response(payload, mimetype="image/png", headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline",
+    })
+
+
+@workspace.get("/signature-settings/<int:version_id>/image")
+def own_signature_image(version_id):
+    reviewer = signature_owner()
+    version = db.first_or_404(select(SignatureVersion).where(
+        SignatureVersion.id == version_id, SignatureVersion.reviewer_id == reviewer.id
+    ))
+    return signature_image(version)
+
+
+def can_see_signed_record(application):
+    sheet = application.sheet
+    if g.identity.workspace == "student":
+        return sheet.student_year.student.registration_number == g.identity.code
+    if g.identity.workspace == "hod":
+        folder = application.class_folder
+        if not folder or folder.department.code != g.identity.code:
+            return False
+        reviewer = stage_reviewer("hod")
+        if db.session.scalar(can_view_review(
+            review_scope("hod", reviewer.id, g.identity.code), "hod"
+        ).where(Application.id == application.id)):
+            return True
+    elif g.identity.workspace == "faculty":
+        reviewer = faculty_member()
+        for stage in ("mentor", "advisor"):
+            if db.session.scalar(can_view_review(review_scope(stage, reviewer.id), stage).where(
+                Application.id == application.id
+            )):
+                return True
+        group_ids = group_query().with_only_columns(MentorGroup.id)
+        if db.session.scalar(select(MentorAssignment.id).where(
+            MentorAssignment.mentor_group_id.in_(group_ids),
+            MentorAssignment.student_id == sheet.student_id,
+            MentorAssignment.academic_year_id == sheet.academic_year_id,
+            *active(MentorAssignment),
+        ).limit(1)):
+            return True
+    else:
+        return False
+    folder_ids = folder_query().with_only_columns(ClassFolder.id)
+    if g.identity.workspace == "hod":
+        folder_ids = folder_ids.where(ClassFolder.archived_at.is_(None))
+    return db.session.scalar(select(ClassEnrollment.id).where(
+        ClassEnrollment.class_folder_id.in_(folder_ids),
+        ClassEnrollment.student_id == sheet.student_id,
+        ClassEnrollment.academic_year_id == sheet.academic_year_id,
+        *active(ClassEnrollment),
+    ).limit(1)) is not None
+
+
+@workspace.get("/applications/<int:application_id>/signatures/<stage>")
+def recorded_signature_image(application_id, stage):
+    entry = db.first_or_404(select(ApprovalDecision).where(
+        ApprovalDecision.application_id == application_id, ApprovalDecision.stage == stage,
+        ApprovalDecision.decision == "approve", ApprovalDecision.signature_version_id.is_not(None),
+    ))
+    if not can_see_signed_record(entry.application):
+        abort(404)
+    return signature_image(entry.signature_version)

@@ -10,8 +10,8 @@ from sqlalchemy.exc import DBAPIError
 
 from jsrec_form.applications import COLLEGE_TIME
 from jsrec_form.extensions import db
-from jsrec_form.models import Application, Fine, PaymentDeclaration, PaymentVerification, SemesterSheet, Student
-from test_approvals import build_app, decide, post, seeded, snapshot, switch  # noqa: F401
+from jsrec_form.models import Application, ApprovalDecision, Fine, PaymentDeclaration, PaymentVerification, SemesterSheet, Student
+from test_approvals import build_app, decide, post, seeded, snapshot, switch, unsigned_seeded  # noqa: F401
 
 
 def fine_path(fine_id):
@@ -212,15 +212,26 @@ def test_concurrent_payment_decisions_are_serialized(seeded):
     assert snapshot(app, identifier) == ("pending_mentor", [])
 
 
-def test_fine_migration_preserves_approvals_and_guards_history(seeded):
-    app, client, identifier, _ = seeded
+def test_fine_migration_preserves_approvals_and_guards_history(unsigned_seeded):
+    app, client, identifier, _ = unsigned_seeded
     switch(client, "faculty")
-    assert decide(client, "mentor", identifier).status_code == 303
     with app.app_context():
+        downgrade(revision="0005")
+        db.session.execute(text("""
+            INSERT INTO approval_decision
+                (application_id, stage, reviewer_id, decision, previous_status, resulting_status, decided_at)
+            SELECT id, 'mentor', mentor_id, 'approve', 'pending_mentor', 'pending_advisor', submitted_at
+            FROM application WHERE id = :identifier
+        """), {"identifier": identifier})
+        db.session.execute(text("UPDATE application SET status = 'pending_advisor' WHERE id = :identifier"),
+                           {"identifier": identifier})
+        db.session.commit()
         downgrade(revision="0004")
         upgrade()
     assert snapshot(app, identifier) == ("pending_advisor", [("mentor", "approve")])
     assert assign(client, identifier, "advisor").status_code == 303
+    with app.app_context():
+        downgrade(revision="0005")
     blocked = app.test_cli_runner().invoke(args=["db", "downgrade", "0004"])
     assert blocked.exit_code == 1
     with app.app_context():

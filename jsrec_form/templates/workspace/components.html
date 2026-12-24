@@ -10,22 +10,45 @@
 {% macro csrf_field(token) %}<input type="hidden" name="csrf" value="{{ token }}">{% endmacro %}
 
 {% macro application_rows(applications, link_applications=false) %}
-    {% if applications %}
-    <table class="table application-rows">
-      <thead><tr><th scope="col">Application</th><th scope="col">Dates</th><th scope="col">Reason or description</th><th scope="col">Status</th><th scope="col">Mentor signature / date</th><th scope="col">Advisor signature / date</th><th scope="col">HOD signature / date</th></tr></thead>
+  {% if applications %}
+    {% for kind, label in [('leave', 'Leave Details'), ('od', 'On-Duty Details')] %}
+    {% set rows = applications|selectattr('kind', 'equalto', kind)|list %}
+    <h3>{{ label }}</h3>
+    {% if rows %}
+    <table class="table application-rows" aria-label="{{ label }}">
+      <thead><tr><th scope="col">No.</th><th scope="col">Dates</th><th scope="col">Reason or description</th><th scope="col">Status</th><th scope="col">Mentor signature / date</th><th scope="col">Advisor signature / date</th><th scope="col">HOD signature / date</th></tr></thead>
       <tbody>
-      {% for app in applications %}
+      {% for app in rows %}
         <tr>
-          <td data-label="Application">{% if link_applications %}<a href="{{ url_for('workspace.application_detail', application_id=app.id) }}">{{ application_kinds[app.kind] }} #{{ app.id }}</a>{% else %}{{ application_kinds[app.kind] }} #{{ app.id }}{% endif %}</td>
+          <td data-label="No.">{{ loop.index }}</td>
           <td data-label="Dates">{{ app.from_date.strftime('%d %b %Y') }} – {{ app.to_date.strftime('%d %b %Y') }}</td>
           <td data-label="Reason or description">{{ app.description }}</td>
-          <td data-label="Status"><span class="badge-status">{{ application_stages[app.status] }}</span></td>
-          <td class="signature-cell"></td><td class="signature-cell"></td><td class="signature-cell"></td>
+          <td data-label="Status">
+            <span class="badge-status">{{ application_stages[app.status] }}</span>
+            {% if link_applications %}<a class="sheet-application-link" href="{{ url_for('workspace.application_detail', application_id=app.id) }}">{{ application_kinds[app.kind] }} #{{ app.id }}</a>{% endif %}
+          </td>
+          {% for stage, reviewer_label in review_stages.items() %}
+            {% set decision = app.decision_at(stage) %}
+            {% if decision and decision.decision == 'approve' %}
+            <td class="signature-cell" data-label="{{ reviewer_label }}">
+              <div>
+                {% if decision.signature_version_id %}
+                  <img class="cell-signature" src="{{ url_for('workspace.recorded_signature_image', application_id=app.id, stage=stage) }}" alt="{{ reviewer_label }} signature">
+                {% else %}
+                  <small>Legacy unsigned</small>
+                {% endif %}
+                <time datetime="{{ decision.decided_at.isoformat() }}Z">{{ display_ist(decision.decided_at) }}</time>
+              </div>
+            </td>
+            {% else %}<td class="signature-cell"></td>{% endif %}
+          {% endfor %}
         </tr>
       {% endfor %}
       </tbody>
     </table>
-    {% else %}<p class="empty">No applications on this semester sheet.</p>{% endif %}
+    {% else %}<p class="empty">No {{ 'leave' if kind == 'leave' else 'on-duty' }} applications.</p>{% endif %}
+    {% endfor %}
+  {% else %}<p class="empty">No applications on this semester sheet.</p>{% endif %}
 {% endmacro %}
 
 {% macro sheets(record, link_applications=false, department_scope=none) %}
@@ -72,9 +95,15 @@
         {% if entry %}
           <span class="badge-status {{ 'positive' if entry.decision == 'approve' else 'danger' }}">{{ 'Approved' if entry.decision == 'approve' else 'Rejected' }}</span>
           <span>{{ entry.reviewer.name }} · <time datetime="{{ entry.decided_at.isoformat() }}Z">{{ display_ist(entry.decided_at, seconds=true) }}</time></span>
+          {% if entry.decision == 'approve' %}
+            <span class="badge-status">{{ 'Signed' if entry.signature_version_id else 'Legacy unsigned approval' }}</span>
+          {% endif %}
           {% if entry.remarks %}<p class="submitted-description">{{ entry.remarks }}</p>{% endif %}
         {% elif application.status == 'pending_' ~ stage %}
           <span class="badge-status">Pending</span>
+          {% if application.fines|selectattr('stage','equalto',stage)|rejectattr('status','equalto','verified')|list %}
+            <span class="badge-status">Fine-related hold</span>
+          {% endif %}
           {% if stage == 'hod' and not application.hod_id %}<span>HOD assignment unavailable.</span>{% endif %}
         {% else %}
           <span class="badge-status">{{ 'Not reached' if application.status == 'rejected' else 'Not yet reached' }}</span>

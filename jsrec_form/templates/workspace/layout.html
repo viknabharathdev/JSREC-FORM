@@ -10,6 +10,7 @@
       <a href="{{ url_for('workspace.' ~ g.identity.workspace) }}"{% if request.endpoint == 'workspace.' ~ g.identity.workspace %} aria-current="page"{% endif %}>{{ {'student':'Student dashboard', 'faculty':'Faculty workspace','hod':'Department dashboard'}[g.identity.workspace] }}</a>
       {% if g.identity.workspace == 'faculty' and g.identity.advisor_department %}<a href="{{ url_for('workspace.faculty') }}#classes">Class folders</a>{% endif %}
       {% if g.identity.workspace == 'faculty' and g.identity.mentor %}<a href="{{ url_for('workspace.faculty') }}#groups">Mentor groups</a>{% endif %}
+      {% if g.identity.workspace in ('faculty', 'hod') %}<a href="{{ url_for('workspace.signature_settings') }}">Signature Settings</a>{% endif %}
     </nav>
     <form class="demo-selector" action="{{ url_for('workspace.switch_identity') }}" method="post">
       <input type="hidden" name="csrf" value="{{ csrf }}">

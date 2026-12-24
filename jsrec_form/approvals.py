@@ -6,6 +6,7 @@ from sqlalchemy import select
 from .extensions import db
 from .fines import unresolved_fine
 from .models import Application, ApprovalDecision, ClassFolder, Department, DepartmentHod
+from .signatures import SignatureError, active_signature, read_signature
 
 
 STAGE_LABELS = {"mentor": "Mentor", "advisor": "Class Advisor", "hod": "HOD"}
@@ -57,7 +58,7 @@ def review_block(application, stage):
     return None
 
 
-def record_decision(application, stage, reviewer, choice, remarks):
+def record_decision(application, stage, reviewer, choice, remarks, expected_signature_id=None):
     """Append one decision and update the locked application in the same transaction."""
     if getattr(application, f"{stage}_id") != reviewer.id:
         raise DecisionConflict("The reviewer assignment no longer matches this request.")
@@ -74,6 +75,18 @@ def record_decision(application, stage, reviewer, choice, remarks):
     if choice == "reject" and not remarks:
         raise InvalidDecision("A rejection reason is required.")
 
+    signature = None
+    if choice == "approve":
+        signature = active_signature(reviewer.id, lock_owner=True)
+        if signature is None:
+            raise InvalidDecision("Upload an active signature in Signature Settings before approving.")
+        if signature.id != expected_signature_id:
+            raise InvalidDecision("Confirm approval with the current signature shown below.")
+        try:
+            read_signature(signature)
+        except SignatureError as error:
+            raise InvalidDecision("The active image is unavailable. Replace it in Signature Settings.") from error
+
     resulting_status = APPROVED_NEXT[stage] if choice == "approve" else "rejected"
     if resulting_status == "pending_hod" and application.hod_id is None and application.class_folder:
         # CP-004 records have no HOD snapshot. Resolve this assignment once,
@@ -84,6 +97,7 @@ def record_decision(application, stage, reviewer, choice, remarks):
 
     entry = ApprovalDecision(
         application=application, stage=stage, reviewer=reviewer, decision=choice,
+        signature_version_id=signature.id if signature else None,
         previous_status=application.status, resulting_status=resulting_status,
         remarks=remarks or None, decided_at=datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0),
     )

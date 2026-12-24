@@ -1,0 +1,35 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import csrf_field with context %}
+{% block page_title %}Signature Settings{% endblock %}
+{% block crumbs %}<span aria-current="page">Signature Settings</span>{% endblock %}
+{% block workspace %}
+<section class="page-intro"><div><h1>Signature Settings</h1><p>{{ g.identity.name }}</p></div></section>
+<section class="panel">
+  <h2>Current signature</h2>
+  {% set active = versions|selectattr('is_active')|first %}
+  {% if active %}
+    <img class="signature-preview" src="{{ url_for('workspace.own_signature_image', version_id=active.id) }}" alt="Current synthetic signature">
+    <p>Active version {{ active.id }} · {{ display_ist(active.activated_at, seconds=true) }}</p>
+  {% else %}
+    <p>No active signature. Register one before approving applications.</p>
+  {% endif %}
+  <p>Use a synthetic demonstration image in PNG, JPEG, or WebP format, up to 1 MiB and 2000 × 1000 pixels.</p>
+  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  <form class="decision-form" method="post" enctype="multipart/form-data">
+    {{ csrf_field(csrf) }}
+    <label>Signature image<input type="file" name="signature" class="form-control"
+      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required></label>
+    <button class="button primary">{{ 'Replace signature' if active else 'Upload signature' }}</button>
+  </form>
+</section>
+<section class="panel">
+  <h2>Version history</h2>
+  {% for version in versions %}
+    <div class="data-row">
+      <a href="{{ url_for('workspace.own_signature_image', version_id=version.id) }}">Preview version {{ version.id }}</a>
+      <span class="badge-status {{ 'positive' if version.is_active else '' }}">{{ 'Active' if version.is_active else 'Historical' }}</span>
+      <span>Activated {{ display_ist(version.activated_at, seconds=true) }}</span>
+    </div>
+  {% else %}<p class="empty">No signature versions yet.</p>{% endfor %}
+</section>
+{% endblock %}

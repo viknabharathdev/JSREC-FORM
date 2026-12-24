@@ -291,6 +291,26 @@ class Application(db.Model):
     )
 
 
+class SignatureVersion(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    reviewer_id = db.Column(db.ForeignKey("faculty.id"), nullable=False)
+    storage_key = db.Column(db.String(32), nullable=False, unique=True)
+    sha256 = db.Column(db.String(64), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False)
+    activated_at = db.Column(db.DateTime, nullable=False)
+    active_slot = db.Column(db.Integer)
+
+    __table_args__ = (
+        db.UniqueConstraint("id", "reviewer_id", name="uq_signature_version_owner"),
+        db.UniqueConstraint("reviewer_id", "active_slot", name="uq_signature_version_active"),
+        db.CheckConstraint("active_slot IS NULL OR active_slot = 1", name="ck_signature_version_active"),
+    )
+
+    @property
+    def is_active(self):
+        return self.active_slot == 1
+
+
 class ApprovalDecision(db.Model):
     """An append-only record of one review responsibility."""
 
@@ -298,6 +318,7 @@ class ApprovalDecision(db.Model):
     application_id = db.Column(db.ForeignKey("application.id"), nullable=False)
     stage = db.Column(db.String(8), nullable=False)
     reviewer_id = db.Column(db.ForeignKey("faculty.id"), nullable=False, index=True)
+    signature_version_id = db.Column(db.Integer)
     decision = db.Column(db.String(8), nullable=False)
     previous_status = db.Column(db.String(24), nullable=False)
     resulting_status = db.Column(db.String(24), nullable=False)
@@ -307,7 +328,15 @@ class ApprovalDecision(db.Model):
     application = db.relationship(Application, backref=db.backref("decisions", order_by="ApprovalDecision.id"))
     reviewer = db.relationship(Faculty)
 
+    signature_version = db.relationship(SignatureVersion, viewonly=True)
+
     __table_args__ = (
+        db.ForeignKeyConstraint(
+            ["signature_version_id", "reviewer_id"], ["signature_version.id", "signature_version.reviewer_id"],
+            name="fk_approval_decision_signature_owner",
+        ),
+        db.Index("ix_approval_decision_signature_owner", "signature_version_id", "reviewer_id"),
+        db.CheckConstraint("decision = 'approve' OR signature_version_id IS NULL", name="ck_approval_decision_signature"),
         db.UniqueConstraint("application_id", "stage", name="uq_approval_decision_application_stage"),
         db.CheckConstraint("decision IN ('approve', 'reject')", name="ck_approval_decision_choice"),
         db.CheckConstraint(

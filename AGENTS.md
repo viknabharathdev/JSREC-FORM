@@ -40,7 +40,7 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 - Ordinary rejection is terminal. The assigned mentor and advisor can each assign a separate fine at their active stage. A fine holds approval until its issuing reviewer manually verifies payment. Preserve rejected declarations and accept corrected submissions as new records. Verification clears the hold, and the reviewer then makes a separate approval or rejection decision.
 - Make fine amounts configurable. Use synthetic random amounts only for testing. Use manual payment verification without a gateway.
 - On authorized Approve & Sign, record the approval, attach the approving faculty member's stored signature representation to the proper role on the row, and capture the actual approval timestamp. Display approval dates in Indian Standard Time. Preserve the signature version and timestamp permanently, including when regenerating a PDF.
-- Keep signatures private. Use placeholders until secure authentication is available. Attach a signature only when its approval is recorded.
+- Use only synthetic signature images until production authentication and faculty enrollment are available. Store normalized, versioned images outside static directories and serve them only through authorized routes. Approve & Sign records the current confirmed image version with the decision. Preserve legacy unsigned decisions and display the saved time in IST. These representations carry no certificate-based or legal verification.
 
 ## Interface
 

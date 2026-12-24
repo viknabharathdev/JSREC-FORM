@@ -13,18 +13,26 @@
   <h2>Record your decision</h2>
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
   {% if held %}<p class="notice warning">Approval is on hold until payment is verified.</p>{% endif %}
+  {% if not signature and not held %}
+    <p class="notice warning">Upload an active signature in <a href="{{ url_for('workspace.signature_settings') }}">Signature Settings</a> before approving.</p>
+  {% endif %}
   <div class="review-actions">
-    {% for action in (('reject',) if held else ('approve', 'reject')) %}
+    {% for action in (('reject',) if held or not signature else ('approve', 'reject')) %}
     {% set selected = error and request.form.get('decision') == action %}
     <details class="disclosure"{% if selected %} open{% endif %}>
-      <summary>{{ action|capitalize }}</summary>
+      <summary>{{ 'Approve & Sign' if action == 'approve' else 'Reject' }}</summary>
       <form class="decision-form" method="post">
         {{ csrf_field(csrf) }}
         <input type="hidden" name="decision" value="{{ action }}">
+        {% if action == 'approve' %}
+          <input type="hidden" name="signature_version_id" value="{{ signature.id }}">
+          <img class="signature-preview" src="{{ url_for('workspace.own_signature_image', version_id=signature.id) }}" alt="Signature for this approval">
+          <p>Confirm to record this signature and the current approval time.</p>
+        {% endif %}
         <label>{{ 'Rejection reason' if action == 'reject' else 'Remarks (optional)' }}
           <textarea class="form-control" name="remarks" maxlength="1000" rows="3"{% if action == 'reject' %} required{% endif %}>{{ request.form.get('remarks', '') if selected else '' }}</textarea>
         </label>
-        <button class="button {{ 'danger' if action == 'reject' else 'primary' }}">Confirm {{ 'rejection' if action == 'reject' else 'approval' }}</button>
+        <button class="button {{ 'danger' if action == 'reject' else 'primary' }}">Confirm {{ 'rejection' if action == 'reject' else 'approval and signature' }}</button>
       </form>
     </details>
     {% endfor %}

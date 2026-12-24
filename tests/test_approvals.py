@@ -1,7 +1,10 @@
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+import re
 from datetime import datetime, timedelta, timezone
 from threading import Barrier
 
+from PIL import Image, ImageDraw
 import pytest
 from flask_migrate import downgrade, upgrade
 from sqlalchemy import Date, DateTime, URL, bindparam, delete, func, select, text, update
@@ -30,6 +33,7 @@ def build_app(monkeypatch, tmp_path):
         if legacy:
             monkeypatch.setattr("jsrec_form.demo.upgrade", lambda: upgrade(revision="0003"))
         app = jsrec_form.create_app()
+        app.config["SIGNATURE_DIRECTORY"] = tmp_path / "signatures"
         seed = app.test_cli_runner().invoke(args=["demo-init"])
         assert seed.exit_code == 0, seed.output
         return app
@@ -37,7 +41,7 @@ def build_app(monkeypatch, tmp_path):
 
 
 @pytest.fixture
-def seeded(build_app):
+def unsigned_seeded(build_app):
     app = build_app()
     client = app.test_client()
     assert client.get("/workspace/student").status_code == 200
@@ -50,7 +54,40 @@ def seeded(build_app):
         return app, client, record.id, record.class_folder_id
 
 
+
+def synthetic_signature(color="navy", format="PNG"):
+    image = Image.new("RGB", (120, 35), "white")
+    ImageDraw.Draw(image).line([(5, 25), (30, 8), (54, 24), (90, 12), (115, 18)], fill=color, width=3)
+    data = BytesIO()
+    image.save(data, format)
+    return BytesIO(data.getvalue())
+
+
+def upload_signature(client, color="navy", filename="synthetic.png", format="PNG"):
+    return post(client, "/workspace/signature-settings",
+                signature=(synthetic_signature(color, format), filename))
+
+
+def enroll_test_signatures(client):
+    assert client.get("/workspace/student").status_code == 200
+    for index, role in enumerate(("faculty", "mentor", "hod", "hod-ece")):
+        switch(client, role)
+        assert upload_signature(client, ["navy", "green", "black", "purple"][index]).status_code == 303
+    switch(client, "student")
+
+
+@pytest.fixture
+def seeded(unsigned_seeded):
+    _, client, _, _ = unsigned_seeded
+    enroll_test_signatures(client)
+    return unsigned_seeded
+
+
 def post(client, path, **fields):
+    if fields.get("decision") == "approve" and "signature_version_id" not in fields:
+        match = re.search(rb'name="signature_version_id" value="([0-9]+)"', client.get(path).data)
+        if match:
+            fields["signature_version_id"] = match.group(1).decode()
     with client.session_transaction() as session:
         token = session["demo_csrf"]
     return client.post(path, data={"csrf": token, **fields})
@@ -281,7 +318,7 @@ def test_database_history_is_immutable_and_blocks_unsafe_downgrade(seeded):
     blocked = app.test_cli_runner().invoke(args=["db", "downgrade", "0003"])
     assert blocked.exit_code == 1
     with app.app_context():
-        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0004"
+        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0006"
     assert snapshot(app, identifier) == ("pending_advisor", [("mentor", "approve")])
 
 
@@ -312,7 +349,7 @@ def test_legacy_application_migration_and_safe_downgrade(build_app):
         upgrade()
         seed_hods()
     client = app.test_client()
-    assert client.get("/workspace/student").status_code == 200
+    enroll_test_signatures(client)
     switch(client, "faculty")
     assert decide(client, "mentor", identifier).status_code == 303
     assert decide(client, "advisor", identifier).status_code == 303
