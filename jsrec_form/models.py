@@ -214,6 +214,16 @@ class Semester(db.Model):
     )
 
 
+class SemesterNumber(db.Model):
+    """The numbered semester for a year level in this academic period."""
+
+    semester_id = db.Column(db.ForeignKey("semester.id"), primary_key=True)
+    year_level_id = db.Column(db.ForeignKey("year_level.id"), primary_key=True, index=True)
+    number = db.Column(db.Integer, nullable=False)
+
+    __table_args__ = (db.CheckConstraint("number > 0", name="ck_semester_number_positive"),)
+
+
 class SemesterSheet(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     student_id = db.Column(db.Integer, nullable=False)

@@ -31,7 +31,7 @@ class SubmissionError(ValueError):
     pass
 
 
-def submit(form, sheet, kind, enrollment, mentor, advisor, allowance):
+def submit(form, sheet, kind, enrollment, mentor, advisor, allowance, type_limits=None):
     try:
         start = date.fromisoformat(form.get("from_date", ""))
         end = date.fromisoformat(form.get("to_date", ""))
@@ -55,12 +55,13 @@ def submit(form, sheet, kind, enrollment, mentor, advisor, allowance):
     db.session.execute(select(SemesterSheet.id).where(
         SemesterSheet.id == sheet.id
     ).with_for_update()).scalar_one()
-    existing = db.session.scalars(select(Application.request_digest).where(
+    existing = db.session.execute(select(Application.request_digest, Application.kind).where(
         Application.sheet_id == sheet.id
     )).all()
-    if digest in existing:
+    if any(previous == digest for previous, _ in existing):
         raise SubmissionError("This application has already been submitted.")
-    if len(existing) >= allowance:
+    used = len(existing) if type_limits is None else sum(saved_kind == kind for _, saved_kind in existing)
+    if used >= (allowance if type_limits is None else type_limits[kind]):
         raise SubmissionError("The semester application allowance has been used.")
 
     hod_assignment = db.session.get(DepartmentHod, enrollment.class_folder.department_id)

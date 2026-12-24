@@ -15,6 +15,14 @@ def load_config():
     if allowance < 0:
         raise ValueError("JSREC_SEMESTER_ALLOWANCE must be nonnegative.")
 
+    type_limits = {kind: os.getenv(f"JSREC_{kind.upper()}_ALLOWANCE") for kind in ("leave", "od")}
+    if any(value is not None for value in type_limits.values()):
+        if any(value is None or not value.isdecimal() for value in type_limits.values()):
+            raise ValueError("Configure both JSREC_LEAVE_ALLOWANCE and JSREC_OD_ALLOWANCE as nonnegative integers.")
+        type_limits = {kind: int(value) for kind, value in type_limits.items()}
+    else:
+        type_limits = None
+
     fine_limit = os.getenv("JSREC_FINE_MAX_AMOUNT", "99999999.99")
     if not MONEY.fullmatch(fine_limit) or Decimal(fine_limit) <= 0:
         raise ValueError("JSREC_FINE_MAX_AMOUNT must be positive with up to two decimal places.")
@@ -41,6 +49,7 @@ def load_config():
         "ENVIRONMENT": environment,
         "DEMO_ENABLED": demo,
         "SEMESTER_ALLOWANCE": allowance,
+        "SEMESTER_TYPE_ALLOWANCES": type_limits,
         "FINE_MAX_AMOUNT": Decimal(fine_limit),
         "SECRET_KEY": os.getenv("SECRET_KEY") or None,
         "SQLALCHEMY_DATABASE_URI": database_url,

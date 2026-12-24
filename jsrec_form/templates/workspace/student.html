@@ -28,7 +28,11 @@
   <section class="panel">
     <h2>Applications</h2>
     {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
-    {% if sheet %}
+    {% if allowance_by_kind is not none %}
+      {% for kind, (limit, used_by_kind) in allowance_by_kind.items() %}
+      <p class="allowance"><strong>{{ [0, limit - used_by_kind]|max }}</strong> {{ 'Leave' if kind == 'leave' else 'OD' }} remaining · {{ used_by_kind }} of {{ limit }} used in {{ sheet.semester.name }}</p>
+      {% endfor %}
+    {% elif sheet %}
       <p class="allowance"><strong>{{ remaining }}</strong> remaining · {{ used }} of {{ allowance }} entries used in {{ sheet.semester.name }}</p>
       <p class="empty">Provisional allowance shared by Leave and OD.</p>
     {% else %}
@@ -37,7 +41,7 @@
     <div class="actions">
       {% for kind, label in application_kinds.items() %}
         <button type="button" class="button primary" data-bs-toggle="modal" data-bs-target="#apply-{{ kind }}"
-                {% if not available or not remaining %}disabled{% endif %}>Apply for {{ 'leave' if kind == 'leave' else 'OD' }}</button>
+                {% if not available or (allowance_by_kind[kind][1] >= allowance_by_kind[kind][0] if allowance_by_kind else not remaining) %}disabled{% endif %}>Apply for {{ 'leave' if kind == 'leave' else 'OD' }}</button>
       {% endfor %}
     </div>
     {% if not available %}<p class="empty">An active semester sheet, class enrollment, mentor, and class advisor are required.</p>{% endif %}
@@ -77,7 +81,7 @@
     <h2>Semester sheet preview</h2>
     {% for record in records %}<h3>{{ record.academic_year.name }}</h3>{{ sheets(record, link_applications=true) }}
     {% else %}<p class="empty">No academic records yet.</p>{% endfor %}
-    <p class="empty">Semester PDF generation is scheduled for CP-008.</p>
+    <p class="empty">Final PDF download controls are scheduled for CP-009.</p>
   </section>
 </div>
 {% if available %}

@@ -37,7 +37,7 @@ JSREC_DEMO=1 python -m flask --app jsrec_form run
 
 Open `/workspace/` and use **Demo identity** to switch between the synthetic student, faculty, mentor, and HOD identities. Development demo mode uses its own SQLite file under the Flask instance directory. The demo routes require the opt-in flag and a development or testing environment. Use synthetic student names and register numbers starting with `DEMO-`.
 
-Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. Dashboards show semester sheets and PDF permission status from the database. The student can submit Leave and OD entries on the active semester sheet when a mentor and class advisor are assigned. `JSREC_SEMESTER_ALLOWANCE` defaults to six combined entries per semester. Each application uses one entry regardless of duration. Requests start at Pending Mentor Approval. Use the mentor, class advisor, and HOD inboxes to review them in order. Students can follow each decision and its remarks in the application timeline. Final PDF generation and download controls remain later checkpoints.
+Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. Dashboards show semester sheets and PDF permission status from the database. The student can submit Leave and OD entries on the active semester sheet when a mentor and class advisor are assigned. `JSREC_SEMESTER_ALLOWANCE` defaults to six combined entries per semester. Each application uses one entry regardless of duration. Requests start at Pending Mentor Approval. Use the mentor, class advisor, and HOD inboxes to review them in order. Students can follow each decision and its remarks in the application timeline. Authorized synthetic semester previews are available now. Final download controls remain scheduled for CP-009.
 
 Approvals stay with the reviewers recorded for the application. CP-004 applications keep their saved mentor and advisor. Migration 0004 recovers their class when enrollment history identifies it unambiguously, and the HOD can then be assigned on the first handoff to that department. If no HOD assignment is available, the application remains pending without a reviewer. Decision times are stored in UTC and shown in IST. Migration 0004 requires permission to create database triggers, and downgrade is blocked after any approval decision is recorded.
 
@@ -56,6 +56,14 @@ In **Signature Settings**, demo faculty and HODs can upload or replace a synthet
 **Approve & Sign** records the reviewer's current image version and the actual UTC decision time together. Approval requires explicit confirmation and an active image. Replacing the image preserves previous signed records. Prior unsigned approvals keep their original timestamps and are labeled as legacy. Semester previews display separate Leave and On-Duty sections, with IST approval dates and the saved signature in the respective reviewer cell.
 
 These are electronic signature image representations for synthetic demo identities. Certificate-based signing and production enrollment are outside this demo. Migration 0006 preserves unsigned approvals and prevents downgrade after signature versions have been stored.
+
+## Official semester PDF
+
+Open the semester record and choose **Open non-final PDF preview**. The inline PDF uses the two original college pages and marks every page as a synthetic preview. It is available to the record owner and authorized faculty in demo mode. A HOD can open a complete sheet only when its academic record and applications are within that department. Final downloads remain disabled in CP-008.
+
+The generation service overlays the original vector PDF in memory. It derives the student information from the latest class enrollment overlapping the semester and preserves saved approval dates and signature versions. A missing or changed signature file stops generation with an error. Pending and rejected requests are labeled. Legacy unsigned decisions carry no signature image or printed signature date.
+
+Migration 0007 adds optional cohort semester numbers keyed by semester and year level. A numeric or Roman-numbered semester label also supplies a number and odd/even designation. Named terms without a configured number retain their label. Set both `JSREC_LEAVE_ALLOWANCE` and `JSREC_OD_ALLOWANCE` to enable separate allowances. The default remains six combined entries. Entries beyond the six printed slots go on numbered continuation pages. Long values are printed in full on referenced appendix pages. Fonts are embedded for Latin, Greek, Cyrillic, Tamil, and Devanagari text. Unsupported characters produce a clear error.
 
 ## Academic workspace data
 
@@ -76,9 +84,9 @@ Assignment dates use an inclusive start and an exclusive end. A null end represe
 | CP-005 | Faculty assignments and sequential approvals | Implemented |
 | CP-006 | Fines, payment verification, and official branding | Implemented |
 | CP-007 | Electronic signatures and immutable approval dates | Implemented |
-| CP-008 | Semester sheet automation and PDF generation | Pending |
+| CP-008 | Semester sheet automation and PDF generation | Implemented |
 | CP-009 | Advisor-controlled student PDF downloads | Pending |
 | CP-010 | Authentication and role-based authorization | Pending |
 | CP-011 | Integration testing, security hardening, and final development verification | Pending |
 
-CP-008 will use the supplied college semester template for final PDF layout. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.
+The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

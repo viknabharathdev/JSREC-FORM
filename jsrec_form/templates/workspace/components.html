@@ -9,11 +9,10 @@
 
 {% macro csrf_field(token) %}<input type="hidden" name="csrf" value="{{ token }}">{% endmacro %}
 
-{% macro application_rows(applications, link_applications=false) %}
-  {% if applications %}
+{% macro application_rows(applications, link_applications=false, sheet_id=none) %}
     {% for kind, label in [('leave', 'Leave Details'), ('od', 'On-Duty Details')] %}
-    {% set rows = applications|selectattr('kind', 'equalto', kind)|list %}
-    <h3>{{ label }}</h3>
+    {% set rows = ordered_applications(applications)|selectattr('kind', 'equalto', kind)|list %}
+    <h3{% if sheet_id %} id="sheet-{{ sheet_id }}-{{ kind }}"{% endif %}>{{ label }}</h3>
     {% if rows %}
     <table class="table application-rows" aria-label="{{ label }}">
       <thead><tr><th scope="col">No.</th><th scope="col">Dates</th><th scope="col">Reason or description</th><th scope="col">Status</th><th scope="col">Mentor signature / date</th><th scope="col">Advisor signature / date</th><th scope="col">HOD signature / date</th></tr></thead>
@@ -48,24 +47,42 @@
     </table>
     {% else %}<p class="empty">No {{ 'leave' if kind == 'leave' else 'on-duty' }} applications.</p>{% endif %}
     {% endfor %}
-  {% else %}<p class="empty">No applications on this semester sheet.</p>{% endif %}
 {% endmacro %}
 
 {% macro sheets(record, link_applications=false, department_scope=none) %}
 {% if record.semester_sheets %}
   <div class="data-list">
   {% for sheet in record.semester_sheets|sort(attribute='semester.starts_on', reverse=true) %}
-    <div class="data-row"><strong>{{ sheet.semester.name }}</strong>
-      <span class="badge-status {{ 'positive' if sheet.download_enabled else '' }}">PDF permission {{ 'enabled' if sheet.download_enabled else 'disabled' }}</span></div>
-    {% if department_scope is none %}
-      {{ application_rows(sheet.applications, link_applications) }}
-    {% else %}
-      {% set visible = namespace(apps=[]) %}
-      {% for app in sheet.applications if app.class_folder and app.class_folder.department_id == department_scope %}
-        {% set visible.apps = visible.apps + [app] %}
-      {% endfor %}
-      {{ application_rows(visible.apps, link_applications) }}
-    {% endif %}
+    {% set details = academic_details(sheet) %}
+    <section class="semester-preview" aria-label="{{ details.semester }} semester record">
+      <div class="data-row">
+        <div><strong>{{ details.department }}</strong>
+          <p>{{ details.academic_year }}{% if details.parity %} · {{ details.parity|title }} term{% endif %}</p></div>
+        <span class="badge-status {{ 'positive' if sheet.download_enabled else '' }}">PDF permission {{ 'enabled' if sheet.download_enabled else 'disabled' }}</span>
+      </div>
+      <dl class="profile-grid semester-fields">
+        <div><dt>Register number</dt><dd>{{ details.registration }}</dd></div>
+        <div><dt>Student name</dt><dd>{{ details.student_name }}</dd></div>
+        <div><dt>Year and section</dt><dd>{{ details.year_level }} · {{ details.section }}</dd></div>
+        <div><dt>Semester</dt><dd>{{ details.semester }}</dd></div>
+      </dl>
+      <nav class="actions semester-navigation" aria-label="{{ details.semester }} preview sections">
+        <a class="button secondary" href="#sheet-{{ sheet.id }}-leave">Leave</a>
+        <a class="button secondary" href="#sheet-{{ sheet.id }}-od">On-Duty</a>
+        {% if can_preview_semester(sheet) %}
+          <a class="button secondary" href="{{ url_for('workspace.semester_pdf_preview', sheet_id=sheet.id) }}">Open non-final PDF preview</a>
+        {% endif %}
+      </nav>
+      {% if department_scope is none %}
+        {{ application_rows(sheet.applications, link_applications, sheet.id) }}
+      {% else %}
+        {% set visible = namespace(apps=[]) %}
+        {% for app in sheet.applications if app.class_folder and app.class_folder.department_id == department_scope %}
+          {% set visible.apps = visible.apps + [app] %}
+        {% endfor %}
+        {{ application_rows(visible.apps, link_applications, sheet.id) }}
+      {% endif %}
+    </section>
   {% endfor %}
   </div>
 {% else %}<p class="empty">No semester sheets have been created for this academic year.</p>{% endif %}

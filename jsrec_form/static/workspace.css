@@ -148,3 +148,8 @@ dialog::backdrop { background: #14234c99; }
 @media (max-width: 900px) {
   .application-rows td.signature-cell:not(:empty) { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 2fr); gap: .4rem; border: 0; }
 }
+
+.semester-preview { border: 1px solid var(--border); border-radius: .55rem; padding: clamp(.6rem, 1.6vw, 1rem); margin-bottom: 1rem; }
+.semester-preview > .data-row { padding-top: 0; }
+.semester-navigation { margin: .8rem 0; }
+.semester-fields { margin: .55rem 0; }

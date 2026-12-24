@@ -17,6 +17,11 @@ from .models import (
     AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, Faculty, Fine,
     MentorAssignment, MentorGroup, PaymentDeclaration, Section, SemesterSheet, SignatureVersion, Student, StudentAcademicYear, YearLevel,
 )
+from .semester_documents import (
+    SemesterDocumentError, academic_details, begin_document_read, ordered_applications,
+    semester_folder, snapshot_semester,
+)
+from .semester_pdf import generate_semester_pdf
 from .signatures import (
     MAX_UPLOAD_BYTES, SignatureError, active_signature, normalize_signature, read_signature, replace_signature,
 )
@@ -41,6 +46,8 @@ def ui_context():
         "application_kinds": Application.KINDS, "application_stages": Application.STAGES,
         "display_ist": display_ist, "review_stages": STAGE_LABELS,
         "payment_methods": PaymentDeclaration.METHODS,
+        "academic_details": academic_details, "ordered_applications": ordered_applications,
+        "can_preview_semester": can_preview_semester,
     }
 
 
@@ -187,12 +194,19 @@ def render_student(error=None, dialog=None):
     paid = sum((fine.amount for fine in fines if fine.status == "verified"), Decimal("0"))
     outstanding = sum((fine.amount for fine in fines if fine.status != "verified"), Decimal("0"))
     used = len(sheet.applications) if sheet else 0
+    type_limits = current_app.config["SEMESTER_TYPE_ALLOWANCES"]
+    allowance_by_kind = None
+    if type_limits is not None and sheet is not None:
+        allowance_by_kind = {
+            kind: (limit, sum(item.kind == kind for item in sheet.applications))
+            for kind, limit in type_limits.items()
+        }
     available = bool(sheet and context["mentor"] and context["advisor"] and context["enrollment"]
                      and not context["enrollment"].class_folder.archived_at)
     return render_template(
         "workspace/student.html", **context, error=error, open_dialog=dialog,
         available=available, remaining=max(0, allowance - used), used=used, allowance=allowance,
-        counts=counts, recent=history[:5], fines=fines, paid=paid, outstanding=outstanding,
+        allowance_by_kind=allowance_by_kind, counts=counts, recent=history[:5], fines=fines, paid=paid, outstanding=outstanding,
     ), 422 if error else 200
 
 
@@ -219,7 +233,7 @@ def submit_application(kind):
         return render_student("A mentor and class advisor must be assigned before you can submit.")
     try:
         submit(request.form, sheet, kind, enrollment, mentor, advisor,
-               current_app.config["SEMESTER_ALLOWANCE"])
+               current_app.config["SEMESTER_ALLOWANCE"], current_app.config["SEMESTER_TYPE_ALLOWANCES"])
         db.session.commit()
     except SubmissionError as error:
         db.session.rollback()
@@ -725,10 +739,32 @@ def own_signature_image(version_id):
     return signature_image(version)
 
 
-def can_see_signed_record(application):
-    sheet = application.sheet
+def semester_roster_access(sheet):
     if g.identity.workspace == "student":
         return sheet.student_year.student.registration_number == g.identity.code
+    if g.identity.workspace == "faculty":
+        group_ids = group_query().with_only_columns(MentorGroup.id)
+        if db.session.scalar(select(MentorAssignment.id).where(
+            MentorAssignment.mentor_group_id.in_(group_ids),
+            MentorAssignment.student_id == sheet.student_id,
+            MentorAssignment.academic_year_id == sheet.academic_year_id,
+            *active(MentorAssignment),
+        ).limit(1)):
+            return True
+    elif g.identity.workspace != "hod":
+        return False
+    folder_ids = folder_query().with_only_columns(ClassFolder.id)
+    if g.identity.workspace == "hod":
+        folder_ids = folder_ids.where(ClassFolder.archived_at.is_(None))
+    return db.session.scalar(select(ClassEnrollment.id).where(
+        ClassEnrollment.class_folder_id.in_(folder_ids),
+        ClassEnrollment.student_id == sheet.student_id,
+        ClassEnrollment.academic_year_id == sheet.academic_year_id,
+        *active(ClassEnrollment),
+    ).limit(1)) is not None
+
+
+def can_see_signed_record(application):
     if g.identity.workspace == "hod":
         folder = application.class_folder
         if not folder or folder.department.code != g.identity.code:
@@ -740,30 +776,47 @@ def can_see_signed_record(application):
             return True
     elif g.identity.workspace == "faculty":
         reviewer = faculty_member()
-        for stage in ("mentor", "advisor"):
-            if db.session.scalar(can_view_review(review_scope(stage, reviewer.id), stage).where(
-                Application.id == application.id
-            )):
-                return True
-        group_ids = group_query().with_only_columns(MentorGroup.id)
-        if db.session.scalar(select(MentorAssignment.id).where(
-            MentorAssignment.mentor_group_id.in_(group_ids),
-            MentorAssignment.student_id == sheet.student_id,
-            MentorAssignment.academic_year_id == sheet.academic_year_id,
-            *active(MentorAssignment),
-        ).limit(1)):
+        if any(db.session.scalar(can_view_review(
+            review_scope(stage, reviewer.id), stage
+        ).where(Application.id == application.id)) for stage in ("mentor", "advisor")):
             return True
-    else:
+    return semester_roster_access(application.sheet)
+
+
+def can_preview_semester(sheet):
+    if not sheet.student_year.student.registration_number.startswith("DEMO-"):
         return False
-    folder_ids = folder_query().with_only_columns(ClassFolder.id)
+    if not semester_roster_access(sheet):
+        return False
     if g.identity.workspace == "hod":
-        folder_ids = folder_ids.where(ClassFolder.archived_at.is_(None))
-    return db.session.scalar(select(ClassEnrollment.id).where(
-        ClassEnrollment.class_folder_id.in_(folder_ids),
-        ClassEnrollment.student_id == sheet.student_id,
-        ClassEnrollment.academic_year_id == sheet.academic_year_id,
-        *active(ClassEnrollment),
-    ).limit(1)) is not None
+        folder = semester_folder(sheet)
+        if not folder or folder.department.code != g.identity.code:
+            return False
+        if any(not row.class_folder or row.class_folder.department_id != folder.department_id
+               for row in sheet.applications):
+            return False
+    return True
+
+
+@workspace.get("/semester-sheets/<int:sheet_id>/preview.pdf")
+def semester_pdf_preview(sheet_id):
+    begin_document_read()
+    sheet = db.get_or_404(SemesterSheet, sheet_id)
+    if not can_preview_semester(sheet):
+        abort(404)
+    try:
+        document = snapshot_semester(sheet)
+        db.session.rollback()  # Only verified plain data and image bytes cross the render boundary.
+        pdf = generate_semester_pdf(document, preview=True)
+    except SemesterDocumentError as error:
+        db.session.rollback()
+        return render_template("workspace/pdf_error.html", message=str(error)), 422
+    return Response(pdf, mimetype="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="semester-{sheet_id}-preview.pdf"',
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "X-Robots-Tag": "noindex, nofollow",
+    })
 
 
 @workspace.get("/applications/<int:application_id>/signatures/<stage>")
