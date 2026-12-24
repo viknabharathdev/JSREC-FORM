@@ -9,17 +9,12 @@
 
 {% macro csrf_field(token) %}<input type="hidden" name="csrf" value="{{ token }}">{% endmacro %}
 
-{% macro sheets(record, link_applications=false) %}
-{% if record.semester_sheets %}
-  <div class="data-list">
-  {% for sheet in record.semester_sheets|sort(attribute='semester.starts_on', reverse=true) %}
-    <div class="data-row"><strong>{{ sheet.semester.name }}</strong>
-      <span class="badge-status {{ 'positive' if sheet.download_enabled else '' }}">PDF permission {{ 'enabled' if sheet.download_enabled else 'disabled' }}</span></div>
-    {% if sheet.applications %}
+{% macro application_rows(applications, link_applications=false) %}
+    {% if applications %}
     <table class="table application-rows">
       <thead><tr><th scope="col">Application</th><th scope="col">Dates</th><th scope="col">Reason or description</th><th scope="col">Status</th><th scope="col">Mentor signature / date</th><th scope="col">Advisor signature / date</th><th scope="col">HOD signature / date</th></tr></thead>
       <tbody>
-      {% for app in sheet.applications %}
+      {% for app in applications %}
         <tr>
           <td data-label="Application">{% if link_applications %}<a href="{{ url_for('workspace.application_detail', application_id=app.id) }}">{{ application_kinds[app.kind] }} #{{ app.id }}</a>{% else %}{{ application_kinds[app.kind] }} #{{ app.id }}{% endif %}</td>
           <td data-label="Dates">{{ app.from_date.strftime('%d %b %Y') }} – {{ app.to_date.strftime('%d %b %Y') }}</td>
@@ -31,15 +26,76 @@
       </tbody>
     </table>
     {% else %}<p class="empty">No applications on this semester sheet.</p>{% endif %}
+{% endmacro %}
+
+{% macro sheets(record, link_applications=false, department_scope=none) %}
+{% if record.semester_sheets %}
+  <div class="data-list">
+  {% for sheet in record.semester_sheets|sort(attribute='semester.starts_on', reverse=true) %}
+    <div class="data-row"><strong>{{ sheet.semester.name }}</strong>
+      <span class="badge-status {{ 'positive' if sheet.download_enabled else '' }}">PDF permission {{ 'enabled' if sheet.download_enabled else 'disabled' }}</span></div>
+    {% if department_scope is none %}
+      {{ application_rows(sheet.applications, link_applications) }}
+    {% else %}
+      {% set visible = namespace(apps=[]) %}
+      {% for app in sheet.applications if app.class_folder and app.class_folder.department_id == department_scope %}
+        {% set visible.apps = visible.apps + [app] %}
+      {% endfor %}
+      {{ application_rows(visible.apps, link_applications) }}
+    {% endif %}
   {% endfor %}
   </div>
 {% else %}<p class="empty">No semester sheets have been created for this academic year.</p>{% endif %}
 {% endmacro %}
 
-{% macro folder_card(target, name, context, count) %}
+{% macro folder_card(target, name, context, count, pending=none) %}
 <a href="{{ target }}" class="folder-card">
   <span class="folder-icon" aria-hidden="true"></span>
   <span class="folder-label"><strong>{{ name }}</strong><small>{{ context }}</small></span>
-  <span class="folder-count">{{ count }} {{ 'student' if count == 1 else 'students' }}</span>
+  <span class="folder-count">{{ count }} {{ 'student' if count == 1 else 'students' }}{% if pending is not none %}<br>{{ pending }} pending{% endif %}</span>
 </a>
+{% endmacro %}
+
+
+{% macro approval_timeline(application) %}
+<section class="panel">
+  <h2>Approval timeline</h2>
+  <ol class="approval-timeline">
+    <li>
+      <strong>Application submitted</strong>
+      <time datetime="{{ application.submitted_at.isoformat() }}Z">{{ display_ist(application.submitted_at, seconds=true) }}</time>
+    </li>
+    {% for stage, label in review_stages.items() %}
+      {% set entry = application.decision_at(stage) %}
+      <li>
+        <strong>{{ label }}</strong>
+        {% if entry %}
+          <span class="badge-status {{ 'positive' if entry.decision == 'approve' else 'danger' }}">{{ 'Approved' if entry.decision == 'approve' else 'Rejected' }}</span>
+          <span>{{ entry.reviewer.name }} · <time datetime="{{ entry.decided_at.isoformat() }}Z">{{ display_ist(entry.decided_at, seconds=true) }}</time></span>
+          {% if entry.remarks %}<p class="submitted-description">{{ entry.remarks }}</p>{% endif %}
+        {% elif application.status == 'pending_' ~ stage %}
+          <span class="badge-status">Pending</span>
+          {% if stage == 'hod' and not application.hod_id %}<span>HOD assignment unavailable.</span>{% endif %}
+        {% else %}
+          <span class="badge-status">{{ 'Not reached' if application.status == 'rejected' else 'Not yet reached' }}</span>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endmacro %}
+
+{% macro inbox_entries(applications, stage) %}
+{% if applications %}
+  <div class="data-list">
+  {% for app in applications %}
+    {% set student = app.sheet.student_year.student %}
+    <div class="data-row">
+      <div><a href="{{ url_for('workspace.review_detail', stage=stage, application_id=app.id) }}">{{ application_kinds[app.kind] }} #{{ app.id }} · {{ student.name }}</a>
+        <p>{{ student.registration_number }}{% if app.class_folder %} · {{ app.class_folder.department.code }} · {{ app.class_folder.year_level.name }} · {{ app.class_folder.section.name }}{% endif %}</p></div>
+      <span>{{ app.from_date.strftime('%d %b %Y') }} – {{ app.to_date.strftime('%d %b %Y') }}</span>
+    </div>
+  {% endfor %}
+  </div>
+{% else %}<p class="empty">No applications are awaiting your decision.</p>{% endif %}
 {% endmacro %}

@@ -1,5 +1,5 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import field_options, csrf_field %}
+{% from "workspace/components.html" import field_options, csrf_field, inbox_entries with context %}
 {% set item = folder or group %}
 {% block page_title %}{{ item.name }}{% endblock %}
 {% block crumbs %}<span aria-current="page">{{ item.name }}</span>{% endblock %}
@@ -43,6 +43,12 @@
     </form>
   </details>
   {% endif %}
+</section>
+{% endif %}
+{% if folder and g.identity.workspace == 'faculty' %}
+<section class="panel">
+  <h2>Pending class advisor approvals ({{ advisor_pending|length }})</h2>
+  {{ inbox_entries(advisor_pending, 'advisor') }}
 </section>
 {% endif %}
 <section class="panel">

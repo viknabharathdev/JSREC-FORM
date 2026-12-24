@@ -11,7 +11,22 @@
 <div class="metrics">
   <section class="panel metric"><h2>Class folders</h2><strong>{{ total_classes }}</strong></section>
   <section class="panel metric"><h2>Enrolled students</h2><strong>{{ total_students }}</strong></section>
-  <section class="panel metric"><h2>Approvals</h2><p>Pending approval and application summaries will appear when the approval workflow is available.</p></section>
+  <section class="panel metric"><h2>Pending HOD approvals</h2><strong>{{ hod_count }}</strong>
+    <a href="{{ url_for('workspace.review_inbox', stage='hod') }}">Open HOD inbox</a>
+  </section>
+</div>
+{% else %}
+<div class="metrics">
+  {% if g.identity.mentor or mentor_count %}
+  <section class="panel metric"><h2>Pending mentor approvals</h2><strong>{{ mentor_count }}</strong>
+    <a href="{{ url_for('workspace.review_inbox', stage='mentor') }}">Open mentor inbox</a>
+  </section>
+  {% endif %}
+  {% if g.identity.advisor_department or advisor_counts %}
+  <section class="panel metric"><h2>Pending class advisor approvals</h2><strong>{{ advisor_counts.values()|sum }}</strong>
+    <a href="{{ url_for('workspace.review_inbox', stage='advisor') }}">Open class advisor inbox</a>
+  </section>
+  {% endif %}
 </div>
 {% endif %}
 {% if department or g.identity.advisor_department %}
@@ -41,7 +56,7 @@
   </form>
   <div class="folder-grid {{ 'list-view' if request.args.get('view') == 'list' else '' }}">
   {% for folder, count in folders %}
-    {{ folder_card(url_for('workspace.class_detail', folder_id=folder.id), folder.name, folder.academic_year.name ~ ' · ' ~ folder.department.code ~ ' · ' ~ folder.year_level.name ~ ' · ' ~ folder.section.name, count) }}
+    {{ folder_card(url_for('workspace.class_detail', folder_id=folder.id), folder.name, folder.academic_year.name ~ ' · ' ~ folder.department.code ~ ' · ' ~ folder.year_level.name ~ ' · ' ~ folder.section.name, count, none if department else advisor_counts.get(folder.id, 0)) }}
   {% else %}<p class="empty">No class folders match this view.</p>{% endfor %}
   </div>
 </section>

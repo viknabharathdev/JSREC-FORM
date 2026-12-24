@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from .extensions import db
 from .models import (
-    AcademicYear, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department,
+    AcademicYear, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentHod,
     Faculty, MentorAssignment, MentorGroup, Section, Semester, SemesterSheet, Student,
     StudentAcademicYear, YearLevel,
 )
@@ -24,13 +24,15 @@ class Identity:
     code: str
     advisor_department: str | None = None
     mentor: bool = False
+    hod_staff_code: str | None = None
 
 
 IDENTITIES = {
     "student": Identity("Avery Rao", "student", "DEMO-101"),
     "faculty": Identity("Sam Rivera", "faculty", "DEMO-F1", "CSE", True),
     "mentor": Identity("Jordan Lee", "faculty", "DEMO-F2", mentor=True),
-    "hod": Identity("Computing HOD", "hod", "CSE"),
+    "hod": Identity("Computing HOD", "hod", "CSE", hod_staff_code="DEMO-H1"),
+    "hod-ece": Identity("ECE HOD", "hod", "ECE", hod_staff_code="DEMO-H2"),
 }
 
 
@@ -62,6 +64,7 @@ def init_demo():
         raise click.ClickException("Enable JSREC_DEMO=1 first.")
     upgrade()
     if db.session.scalar(select(AcademicYear.id).limit(1)) is not None:
+        seed_hods()
         click.echo("Demo database already initialized.")
         return
 
@@ -106,4 +109,22 @@ def init_demo():
                 student_year=record, mentor_group_id=group.id, starts_on=start,
             ))
     db.session.commit()
+    seed_hods()
     click.echo("Synthetic workspaces initialized.")
+
+
+def seed_hods():
+    # Old demo revisions can still be initialized when testing migrations.
+    if not db.inspect(db.engine).has_table("department_hod"):
+        return
+    for identity in IDENTITIES.values():
+        if not identity.hod_staff_code:
+            continue
+        department = db.session.scalar(select(Department).where(Department.code == identity.code))
+        if department is None or db.session.get(DepartmentHod, department.id):
+            continue
+        reviewer = db.session.scalar(select(Faculty).where(Faculty.staff_code == identity.hod_staff_code))
+        if reviewer is None:
+            reviewer = Faculty(name=identity.name, staff_code=identity.hod_staff_code)
+        db.session.add(DepartmentHod(department_id=department.id, faculty=reviewer))
+    db.session.commit()

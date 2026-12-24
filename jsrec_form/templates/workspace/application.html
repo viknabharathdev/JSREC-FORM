@@ -1,4 +1,5 @@
 {% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import approval_timeline with context %}
 {% block page_title %}Application #{{ application.id }}{% endblock %}
 {% block crumbs %}<span aria-current="page">Application #{{ application.id }}</span>{% endblock %}
 {% block workspace %}
@@ -7,18 +8,6 @@
     <p>Submitted {{ display_ist(application.submitted_at) }}</p></div>
   <span class="badge-status">{{ application_stages[application.status] }}</span>
 </section>
-<section class="panel">
-  <h2>Submitted details</h2>
-  <dl class="profile-grid">
-    <div><dt>Student</dt><dd>{{ application.sheet.student_year.student.name }} · {{ application.sheet.student_year.student.registration_number }}</dd></div>
-    <div><dt>Semester</dt><dd>{{ application.sheet.semester.name }} · {{ application.sheet.semester.academic_year.name }}</dd></div>
-    <div><dt>From date</dt><dd>{{ application.from_date.strftime('%d %b %Y') }}</dd></div>
-    <div><dt>To date</dt><dd>{{ application.to_date.strftime('%d %b %Y') }}</dd></div>
-    <div><dt>Mentor at submission</dt><dd>{{ application.mentor.name }}</dd></div>
-    <div><dt>Class advisor at submission</dt><dd>{{ application.advisor.name }}</dd></div>
-    <div><dt>Informed mentor</dt><dd>{{ 'Yes' if application.mentor_informed else 'No' }}</dd></div>
-    <div><dt>Informed class advisor</dt><dd>{{ 'Yes' if application.advisor_informed else 'No' }}</dd></div>
-    <div class="wide"><dt>{{ 'Reason for leave' if application.kind == 'leave' else 'OD description' }}</dt><dd class="submitted-description">{{ application.description }}</dd></div>
-  </dl>
-</section>
+{% include "workspace/application_details.html" %}
+{{ approval_timeline(application) }}
 {% endblock %}

@@ -71,6 +71,13 @@ class Faculty(db.Model):
     name = db.Column(db.String(160), nullable=False)
 
 
+class DepartmentHod(db.Model):
+    department_id = db.Column(db.ForeignKey("department.id"), primary_key=True)
+    faculty_id = db.Column(db.ForeignKey("faculty.id"), nullable=False, index=True)
+
+    faculty = db.relationship(Faculty)
+
+
 class StudentAcademicYear(db.Model):
     """The shared student reference for both workspaces within an academic year."""
 
@@ -258,11 +265,20 @@ class Application(db.Model):
     status = db.Column(db.String(24), nullable=False, server_default="pending_mentor")
     mentor_id = db.Column(db.ForeignKey("faculty.id"), nullable=False, index=True)
     advisor_id = db.Column(db.ForeignKey("faculty.id"), nullable=False, index=True)
+    class_folder_id = db.Column(
+        db.ForeignKey("class_folder.id", name="fk_application_class_folder"), index=True
+    )
+    hod_id = db.Column(db.ForeignKey("faculty.id", name="fk_application_hod"), index=True)
     request_digest = db.Column(db.String(64), nullable=False)
 
     sheet = db.relationship(SemesterSheet, backref=db.backref("applications", order_by="Application.id"))
     mentor = db.relationship(Faculty, foreign_keys=[mentor_id])
     advisor = db.relationship(Faculty, foreign_keys=[advisor_id])
+    hod = db.relationship(Faculty, foreign_keys=[hod_id])
+    class_folder = db.relationship(ClassFolder)
+
+    def decision_at(self, stage):
+        return next((decision for decision in self.decisions if decision.stage == stage), None)
 
     __table_args__ = (
         db.UniqueConstraint("sheet_id", "request_digest", name="uq_application_sheet_request"),
@@ -271,5 +287,41 @@ class Application(db.Model):
         db.CheckConstraint(
             "status IN ('pending_mentor', 'pending_advisor', 'pending_hod', 'approved', 'rejected')",
             name="ck_application_status",
+        ),
+    )
+
+
+class ApprovalDecision(db.Model):
+    """An append-only record of one review responsibility."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    application_id = db.Column(db.ForeignKey("application.id"), nullable=False)
+    stage = db.Column(db.String(8), nullable=False)
+    reviewer_id = db.Column(db.ForeignKey("faculty.id"), nullable=False, index=True)
+    decision = db.Column(db.String(8), nullable=False)
+    previous_status = db.Column(db.String(24), nullable=False)
+    resulting_status = db.Column(db.String(24), nullable=False)
+    remarks = db.Column(db.String(1000))
+    decided_at = db.Column(db.DateTime, nullable=False)
+
+    application = db.relationship(Application, backref=db.backref("decisions", order_by="ApprovalDecision.id"))
+    reviewer = db.relationship(Faculty)
+
+    __table_args__ = (
+        db.UniqueConstraint("application_id", "stage", name="uq_approval_decision_application_stage"),
+        db.CheckConstraint("decision IN ('approve', 'reject')", name="ck_approval_decision_choice"),
+        db.CheckConstraint(
+            "decision <> 'reject' OR (resulting_status = 'rejected' "
+            "AND remarks IS NOT NULL AND LENGTH(TRIM(remarks)) > 0)",
+            name="ck_approval_decision_rejection",
+        ),
+        db.CheckConstraint(
+            "(stage = 'mentor' AND previous_status = 'pending_mentor' "
+            "AND (decision = 'reject' OR resulting_status = 'pending_advisor')) OR "
+            "(stage = 'advisor' AND previous_status = 'pending_advisor' "
+            "AND (decision = 'reject' OR resulting_status = 'pending_hod')) OR "
+            "(stage = 'hod' AND previous_status = 'pending_hod' "
+            "AND (decision = 'reject' OR resulting_status = 'approved'))",
+            name="ck_approval_decision_transition",
         ),
     )

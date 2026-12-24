@@ -10,6 +10,6 @@
 <section class="page-intro"><div><h1>{{ record.student.name }}</h1><p>{{ record.student.registration_number }} · {{ record.academic_year.name }}</p></div></section>
 <section class="panel">
   <h2>Semester record preview</h2>
-  {{ sheets(record) }}
+  {{ sheets(record, department_scope=department_scope|default(none)) }}
 </section>
 {% endblock %}

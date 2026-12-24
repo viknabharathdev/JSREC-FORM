@@ -1,0 +1,40 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import approval_timeline, application_rows, csrf_field with context %}
+{% block page_title %}{{ review_stages[stage] }} review{% endblock %}
+{% block crumbs %}<a href="{{ url_for('workspace.review_inbox', stage=stage) }}">Approval inbox</a>
+<span aria-current="page">Application #{{ application.id }}</span>{% endblock %}
+{% block workspace %}
+<section class="page-intro">
+  <div><h1>{{ review_stages[stage] }} review</h1><p>{{ application_kinds[application.kind] }} application #{{ application.id }}</p></div>
+  <span class="badge-status">{{ application_stages[application.status] }}</span>
+</section>
+{% if not blocker %}
+<section class="panel">
+  <h2>Record your decision</h2>
+  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  <div class="review-actions">
+    {% for action in ('approve', 'reject') %}
+    {% set selected = error and request.form.get('decision') == action %}
+    <details class="disclosure"{% if selected %} open{% endif %}>
+      <summary>{{ action|capitalize }}</summary>
+      <form class="decision-form" method="post">
+        {{ csrf_field(csrf) }}
+        <input type="hidden" name="decision" value="{{ action }}">
+        <label>{{ 'Rejection reason' if action == 'reject' else 'Remarks (optional)' }}
+          <textarea class="form-control" name="remarks" maxlength="1000" rows="3"{% if action == 'reject' %} required{% endif %}>{{ request.form.get('remarks', '') if selected else '' }}</textarea>
+        </label>
+        <button class="button {{ 'danger' if action == 'reject' else 'primary' }}">Confirm {{ 'rejection' if action == 'reject' else 'approval' }}</button>
+      </form>
+    </details>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% include "workspace/application_details.html" %}
+{{ approval_timeline(application) }}
+<section class="panel">
+  <h2>Semester sheet preview</h2>
+  <p>{{ application.sheet.semester.name }} · Applications assigned to you at this stage</p>
+  {{ application_rows(visible_rows) }}
+</section>
+{% endblock %}

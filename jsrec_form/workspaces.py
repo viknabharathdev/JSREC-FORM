@@ -1,12 +1,16 @@
 from datetime import date, datetime, timezone
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from .applications import COLLEGE_TIME, SubmissionError, current_sheet, display_ist, submit
+from .approvals import (
+    STAGE_LABELS, DecisionConflict, InvalidDecision, can_view_review, pending_reviews,
+    record_decision, review_block, review_scope,
+)
 from .demo import IDENTITIES, load_identity
-from .extensions import db
+from .extensions import begin_write, db
 from .models import (
     AcademicYear, Application, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, Faculty,
     MentorAssignment, MentorGroup, Section, SemesterSheet, Student, StudentAcademicYear, YearLevel,
@@ -22,7 +26,7 @@ def ui_context():
     return {
         "identities": IDENTITIES, "csrf": session["demo_csrf"],
         "application_kinds": Application.KINDS, "application_stages": Application.STAGES,
-        "display_ist": display_ist,
+        "display_ist": display_ist, "review_stages": STAGE_LABELS,
     }
 
 
@@ -186,13 +190,7 @@ def submit_application(kind):
     require("student")
     if kind not in Application.KINDS:
         abort(404)
-    # SQLite has no row locks. Reserve the write transaction before any DB reads.
-    if db.engine.dialect.name == "sqlite":
-        db.session.execute(text("BEGIN IMMEDIATE"))
-    elif db.engine.dialect.name == "mysql":
-        # After obtaining the sheet lock, read any applications committed by
-        # the previous writer. Avoid locking unrelated application index gaps.
-        db.session.connection(execution_options={"isolation_level": "READ COMMITTED"})
+    begin_write()
     context = student_context()
     sheet, enrollment = context["sheet"], context["enrollment"]
     mentor, advisor = context["mentor"], context["advisor"]
@@ -203,7 +201,7 @@ def submit_application(kind):
         db.session.rollback()
         return render_student("A mentor and class advisor must be assigned before you can submit.")
     try:
-        submit(request.form, sheet, kind, mentor, advisor,
+        submit(request.form, sheet, kind, enrollment, mentor, advisor,
                current_app.config["SEMESTER_ALLOWANCE"])
         db.session.commit()
     except SubmissionError as error:
@@ -238,12 +236,18 @@ def dashboard_folders():
 
 @workspace.get("/faculty")
 def faculty():
-    faculty_member()
+    reviewer = faculty_member()
+    advisor_query = pending_reviews(review_scope("advisor", reviewer.id), "advisor").subquery()
+    advisor_counts = dict(db.session.execute(
+        select(advisor_query.c.class_folder_id, func.count()).group_by(advisor_query.c.class_folder_id)
+    ).all())
+    mentor_count = enrollment_count(pending_reviews(review_scope("mentor", reviewer.id), "mentor"))
     folders = dashboard_folders()
     groups = db.session.scalars(group_query().order_by(MentorGroup.name)).all()
     return render_template(
         "workspace/overview.html", folders=[(f, enrollment_count(folder_roster(f))) for f in folders],
         groups=[(m, enrollment_count(group_roster(m))) for m in groups], filters=filter_choices(),
+        advisor_counts=advisor_counts, mentor_count=mentor_count,
     )
 
 
@@ -259,10 +263,14 @@ def hod():
         .where(*active(ClassEnrollment))
     )
     filters = [item for item in filter_choices() if item[0] != "department_id"]
+    reviewer_id = db.session.scalar(select(Faculty.id).where(Faculty.staff_code == g.identity.hod_staff_code))
+    hod_count = enrollment_count(
+        pending_reviews(review_scope("hod", reviewer_id, department.code), "hod")
+    ) if reviewer_id else 0
     return render_template(
         "workspace/overview.html", department=department,
         folders=[(f, enrollment_count(folder_roster(f))) for f in folders], filters=filters,
-        total_students=total_students, total_classes=db.session.scalar(select(func.count()).select_from(all_folders)),
+        hod_count=hod_count, total_students=total_students, total_classes=db.session.scalar(select(func.count()).select_from(all_folders)),
     )
 
 
@@ -328,7 +336,12 @@ def scoped_folder(folder_id):
 def class_detail(folder_id):
     folder = scoped_folder(folder_id)
     members = db.session.scalars(search_students(folder_roster(folder))).all()
-    return render_template("workspace/directory.html", folder=folder, members=members,
+    pending = []
+    if g.identity.workspace == "faculty":
+        pending = db.session.scalars(pending_reviews(
+            review_scope("advisor", faculty_member().id), "advisor"
+        ).where(Application.class_folder_id == folder.id).order_by(Application.submitted_at, Application.id)).all()
+    return render_template("workspace/directory.html", folder=folder, members=members, advisor_pending=pending,
                            editable=g.identity.workspace == "faculty" and folder.archived_at is None
                            and current_year(folder.academic_year))
 
@@ -466,7 +479,10 @@ def edit_group(group_id):
 def class_student(folder_id, student_id):
     folder = scoped_folder(folder_id)
     record = db.first_or_404(folder_roster(folder).where(StudentAcademicYear.student_id == student_id))
-    return render_template("workspace/record.html", folder=folder, record=record)
+    return render_template(
+        "workspace/record.html", folder=folder, record=record,
+        department_scope=folder.department_id if g.identity.workspace == "hod" else None,
+    )
 
 
 @workspace.get("/groups/<int:group_id>/students/<int:student_id>")
@@ -474,3 +490,63 @@ def group_student(group_id, student_id):
     group = scoped_group(group_id)
     record = db.first_or_404(group_roster(group).where(StudentAcademicYear.student_id == student_id))
     return render_template("workspace/record.html", group=group, record=record)
+
+
+def stage_reviewer(stage):
+    if stage in ("mentor", "advisor"):
+        return faculty_member()
+    if stage != "hod":
+        abort(404)
+    require("hod")
+    return db.first_or_404(select(Faculty).where(Faculty.staff_code == g.identity.hod_staff_code))
+
+
+@workspace.get("/reviews/<stage>")
+def review_inbox(stage):
+    reviewer = stage_reviewer(stage)
+    query = review_scope(stage, reviewer.id, g.identity.code)
+    applications = db.session.scalars(
+        pending_reviews(query, stage).order_by(Application.submitted_at, Application.id)
+    ).all()
+    return render_template("workspace/review_inbox.html", applications=applications, stage=stage)
+
+
+def render_review(application, stage, query, error=None):
+    visible_rows = db.session.scalars(
+        can_view_review(query, stage).where(Application.sheet_id == application.sheet_id)
+        .order_by(Application.submitted_at, Application.id)
+    ).all()
+    return render_template(
+        "workspace/review.html", application=application, stage=stage, visible_rows=visible_rows,
+        blocker=review_block(application, stage), error=error,
+    )
+
+
+@workspace.get("/reviews/<stage>/<int:application_id>")
+def review_detail(stage, application_id):
+    reviewer = stage_reviewer(stage)
+    query = review_scope(stage, reviewer.id, g.identity.code)
+    application = db.first_or_404(can_view_review(query, stage).where(Application.id == application_id))
+    return render_review(application, stage, query)
+
+
+@workspace.post("/reviews/<stage>/<int:application_id>")
+def decide_application(stage, application_id):
+    begin_write()
+    reviewer = stage_reviewer(stage)
+    query = review_scope(stage, reviewer.id, g.identity.code)
+    application = db.first_or_404(query.where(Application.id == application_id).with_for_update())
+    try:
+        record_decision(application, stage, reviewer, request.form.get("decision", ""),
+                        request.form.get("remarks", ""))
+        db.session.commit()
+    except InvalidDecision as error:
+        db.session.rollback()
+        return render_review(application, stage, query, str(error)), 422
+    except DecisionConflict as error:
+        db.session.rollback()
+        abort(409, description=str(error))
+    except IntegrityError:
+        db.session.rollback()
+        abort(409, description="The decision conflicts with an existing review record.")
+    return result("workspace.review_detail", "Decision recorded.", stage=stage, application_id=application_id)

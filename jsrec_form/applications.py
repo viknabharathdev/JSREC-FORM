@@ -6,15 +6,15 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 
 from .extensions import db
-from .models import Application, SemesterSheet
+from .models import Application, DepartmentHod, SemesterSheet
 
 
 COLLEGE_TIME = ZoneInfo("Asia/Kolkata")
 
 
-def display_ist(timestamp):
+def display_ist(timestamp, seconds=False):
     local = timestamp.replace(tzinfo=timezone.utc).astimezone(COLLEGE_TIME)
-    return local.strftime("%d %b %Y, %H:%M IST")
+    return local.strftime("%d %b %Y, %H:%M:%S IST" if seconds else "%d %b %Y, %H:%M IST")
 
 
 def current_sheet(record, today):
@@ -31,7 +31,7 @@ class SubmissionError(ValueError):
     pass
 
 
-def submit(form, sheet, kind, mentor, advisor, allowance):
+def submit(form, sheet, kind, enrollment, mentor, advisor, allowance):
     try:
         start = date.fromisoformat(form.get("from_date", ""))
         end = date.fromisoformat(form.get("to_date", ""))
@@ -63,11 +63,14 @@ def submit(form, sheet, kind, mentor, advisor, allowance):
     if len(existing) >= allowance:
         raise SubmissionError("The semester application allowance has been used.")
 
+    hod_assignment = db.session.get(DepartmentHod, enrollment.class_folder.department_id)
     application = Application(
         sheet=sheet, kind=kind, from_date=start, to_date=end, description=description,
         mentor_informed=flags[0] == "yes", advisor_informed=flags[1] == "yes",
         submitted_at=datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0),
         mentor_id=mentor.id, advisor_id=advisor.id, request_digest=digest,
+        class_folder_id=enrollment.class_folder_id,
+        hod_id=hod_assignment.faculty_id if hod_assignment else None,
     )
     db.session.add(application)
     return application

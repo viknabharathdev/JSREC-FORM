@@ -121,3 +121,15 @@ dialog::backdrop { background: #14234c99; }
   .application-rows td::before { content: attr(data-label); font-weight: 640; }
   .application-rows .signature-cell:empty { display: none; }
 }
+
+.approval-timeline { list-style: none; padding: 0; margin: .4rem 0 0; }
+.approval-timeline li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .65rem; padding: .7rem 0; border-bottom: 1px solid var(--border); }
+.approval-timeline li:last-child { border-bottom: 0; }
+.approval-timeline p { flex-basis: 100%; margin: 0; }
+.approval-timeline time { color: var(--muted); font-size: .85rem; }
+.review-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.decision-form { display: grid; justify-items: start; gap: .6rem; padding-top: .65rem; }
+.decision-form label { width: 100%; }
+@media (max-width: 700px) {
+  .review-actions { grid-template-columns: 1fr; }
+}
