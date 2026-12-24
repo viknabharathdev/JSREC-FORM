@@ -1,0 +1,396 @@
+from datetime import date, datetime, timezone
+
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+
+from .demo import IDENTITIES, load_identity
+from .extensions import db
+from .models import (
+    AcademicYear, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, Faculty,
+    MentorAssignment, MentorGroup, Section, Student, StudentAcademicYear, YearLevel,
+)
+
+
+workspace = Blueprint("workspace", __name__, url_prefix="/workspace")
+workspace.before_request(load_identity)
+
+
+@workspace.context_processor
+def ui_context():
+    return {"identities": IDENTITIES, "csrf": session["demo_csrf"]}
+
+
+@workspace.post("/identity")
+def switch_identity():
+    key = request.form.get("identity")
+    if key not in IDENTITIES:
+        abort(400)
+    session["demo_identity"] = key
+    return redirect(url_for(f"workspace.{IDENTITIES[key].workspace}"), code=303)
+
+
+@workspace.get("/")
+def index():
+    return redirect(url_for(f"workspace.{g.identity.workspace}"))
+
+
+def require(role):
+    if g.identity.workspace != role:
+        abort(404)
+
+
+def faculty_member():
+    require("faculty")
+    return db.first_or_404(select(Faculty).where(Faculty.staff_code == g.identity.code))
+
+
+def active(model):
+    return (model.ends_on.is_(None), model.starts_on <= date.today())
+
+
+def current_year(year):
+    today = date.today()
+    return year.starts_on <= today < year.ends_on
+
+
+def folder_query():
+    if g.identity.workspace == "hod":
+        return select(ClassFolder).join(Department).where(Department.code == g.identity.code)
+    faculty = faculty_member()
+    return select(ClassFolder).join(ClassAdvisorAssignment).where(
+        ClassAdvisorAssignment.advisor_id == faculty.id, *active(ClassAdvisorAssignment)
+    )
+
+
+def group_query():
+    faculty = faculty_member()
+    return select(MentorGroup).where(MentorGroup.mentor_id == faculty.id)
+
+
+FILTERS = (
+    ("academic_year_id", "Academic year", AcademicYear),
+    ("department_id", "Department", Department),
+    ("year_level_id", "Year", YearLevel),
+    ("section_id", "Section", Section),
+)
+
+
+def filter_choices():
+    return [
+        (key, label, db.session.scalars(select(model).order_by(model.name)).all())
+        for key, label, model in FILTERS
+    ]
+
+
+def filter_folders(query):
+    for key, _, _ in FILTERS:
+        value = request.args.get(key, type=int)
+        if value is not None:
+            query = query.where(getattr(ClassFolder, key) == value)
+    return query
+
+
+def search_students(query):
+    term = request.args.get("q", "").strip()[:160]
+    if term:
+        query = query.where(or_(
+            Student.name.icontains(term, autoescape=True),
+            Student.registration_number.icontains(term, autoescape=True),
+        ))
+    return query.order_by(Student.name, Student.id)
+
+
+def folder_roster(folder):
+    return select(StudentAcademicYear).join(Student).join(ClassEnrollment).where(
+        ClassEnrollment.class_folder_id == folder.id, *active(ClassEnrollment)
+    )
+
+
+def group_roster(group):
+    return select(StudentAcademicYear).join(Student).join(MentorAssignment).where(
+        MentorAssignment.mentor_group_id == group.id, *active(MentorAssignment)
+    )
+
+
+def enrollment_count(query):
+    return db.session.scalar(select(func.count()).select_from(query.subquery()))
+
+
+def today_enrollment(record):
+    return next((e for e in record.enrollments if e.ends_on is None and e.starts_on <= date.today()), None)
+
+
+@workspace.get("/student")
+def student():
+    require("student")
+    profile = db.first_or_404(select(Student).where(Student.registration_number == g.identity.code))
+    records = sorted(profile.academic_year_records, key=lambda r: r.academic_year.starts_on, reverse=True)
+    record = next((r for r in records if current_year(r.academic_year)), None)
+    enrollment = today_enrollment(record) if record else None
+    advisor = None
+    mentor = None
+    if enrollment:
+        advisor = db.session.scalar(select(Faculty).join(ClassAdvisorAssignment).where(
+            ClassAdvisorAssignment.class_folder_id == enrollment.class_folder_id,
+            *active(ClassAdvisorAssignment),
+        ))
+    if record:
+        mentor = db.session.scalar(select(Faculty).join(MentorGroup).join(MentorAssignment).where(
+            MentorAssignment.student_id == record.student_id,
+            MentorAssignment.academic_year_id == record.academic_year_id,
+            *active(MentorAssignment),
+        ))
+    return render_template("workspace/student.html", profile=profile, enrollment=enrollment,
+                           advisor=advisor, mentor=mentor, records=records)
+
+
+def dashboard_folders():
+    query = folder_query().where(ClassFolder.archived_at.is_(None))
+    if g.identity.workspace == "faculty" and request.args.get("archive") == "1":
+        query = folder_query().where(ClassFolder.archived_at.is_not(None))
+    query = filter_folders(query)
+    term = request.args.get("q", "").strip()[:160]
+    if term:
+        query = query.where(ClassFolder.name.icontains(term, autoescape=True))
+    return db.session.scalars(query.order_by(ClassFolder.name)).all()
+
+
+@workspace.get("/faculty")
+def faculty():
+    faculty_member()
+    folders = dashboard_folders()
+    groups = db.session.scalars(group_query().order_by(MentorGroup.name)).all()
+    return render_template(
+        "workspace/overview.html", folders=[(f, enrollment_count(folder_roster(f))) for f in folders],
+        groups=[(m, enrollment_count(group_roster(m))) for m in groups], filters=filter_choices(),
+    )
+
+
+@workspace.get("/hod")
+def hod():
+    require("hod")
+    department = db.first_or_404(select(Department).where(Department.code == g.identity.code))
+    folders = dashboard_folders()
+    all_folders = folder_query().where(ClassFolder.archived_at.is_(None)).subquery()
+    total_students = db.session.scalar(
+        select(func.count(func.distinct(ClassEnrollment.student_id)))
+        .join(all_folders, ClassEnrollment.class_folder_id == all_folders.c.id)
+        .where(*active(ClassEnrollment))
+    )
+    filters = [item for item in filter_choices() if item[0] != "department_id"]
+    return render_template(
+        "workspace/overview.html", department=department,
+        folders=[(f, enrollment_count(folder_roster(f))) for f in folders], filters=filters,
+        total_students=total_students, total_classes=db.session.scalar(select(func.count()).select_from(all_folders)),
+    )
+
+
+def form_name(field="name", limit=160):
+    value = request.form.get(field, "").strip()
+    if not value or len(value) > limit:
+        raise ValueError(f"Enter {field.replace('_', ' ')} using 1–{limit} characters.")
+    return value
+
+
+def form_object(model, field):
+    identifier = request.form.get(field, type=int)
+    obj = db.session.get(model, identifier) if identifier is not None else None
+    if obj is None:
+        raise ValueError("Choose a valid academic option.")
+    return obj
+
+
+def commit():
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        raise ValueError("That record already exists or conflicts with an active assignment.") from None
+
+
+def result(endpoint, message, category="success", **values):
+    flash(message, category)
+    return redirect(url_for(endpoint, **values), code=303)
+
+
+@workspace.post("/classes")
+def create_folder():
+    faculty = faculty_member()
+    if not g.identity.advisor_department:
+        abort(404)
+    try:
+        department = form_object(Department, "department_id")
+        if department.code != g.identity.advisor_department:
+            abort(404)
+        year = form_object(AcademicYear, "academic_year_id")
+        if not current_year(year):
+            raise ValueError("Choose the current academic year.")
+        folder = ClassFolder(
+            name=form_name(), department=department, academic_year=year,
+            year_level=form_object(YearLevel, "year_level_id"), section=form_object(Section, "section_id"),
+        )
+        db.session.add(ClassAdvisorAssignment(class_folder=folder, advisor=faculty, starts_on=date.today()))
+        commit()
+    except ValueError as error:
+        return result("workspace.faculty", str(error), "danger")
+    return result("workspace.class_detail", "Class folder created.", folder_id=folder.id)
+
+
+def scoped_folder(folder_id):
+    query = folder_query().where(ClassFolder.id == folder_id)
+    if g.identity.workspace == "hod":
+        query = query.where(ClassFolder.archived_at.is_(None))
+    return db.first_or_404(query)
+
+
+@workspace.get("/classes/<int:folder_id>")
+def class_detail(folder_id):
+    folder = scoped_folder(folder_id)
+    members = db.session.scalars(search_students(folder_roster(folder))).all()
+    return render_template("workspace/directory.html", folder=folder, members=members,
+                           editable=g.identity.workspace == "faculty" and folder.archived_at is None
+                           and current_year(folder.academic_year))
+
+
+@workspace.post("/classes/<int:folder_id>")
+def edit_folder(folder_id):
+    require("faculty")
+    folder = scoped_folder(folder_id)
+    if folder.archived_at is not None:
+        abort(404)
+    action = request.form.get("action")
+    try:
+        if action == "rename":
+            folder.name = form_name()
+        elif action == "archive":
+            folder.archived_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        elif action in {"enroll", "create_student"}:
+            if not current_year(folder.academic_year):
+                raise ValueError("Enrollment requires the current academic year.")
+            enroll_student(folder, action == "create_student")
+        else:
+            abort(400)
+        commit()
+    except ValueError as error:
+        db.session.rollback()
+        return result("workspace.class_detail", str(error), "danger", folder_id=folder_id)
+    return result("workspace.class_detail", "Class folder updated.", folder_id=folder_id)
+
+
+def enroll_student(folder, create):
+    registration = form_name("registration_number", 48).upper()
+    profile = db.session.scalar(select(Student).where(Student.registration_number == registration))
+    if create:
+        if not registration.startswith("DEMO-") or len(registration) <= 5:
+            raise ValueError("Use a synthetic register number starting with DEMO-.")
+        if profile:
+            raise ValueError("That register number already exists. Use Add existing student.")
+        profile = Student(registration_number=registration, name=form_name("student_name"))
+        db.session.add(profile)
+    elif profile is None:
+        raise ValueError("No eligible student was found for that register number.")
+
+    record = next((r for r in profile.academic_year_records
+                   if r.academic_year_id == folder.academic_year_id), None)
+    if record is None:
+        record = StudentAcademicYear(student=profile, academic_year=folder.academic_year)
+    elif record.enrollments:
+        raise ValueError("This student already has enrollment history for this year. Transfers are handled separately.")
+    db.session.add(ClassEnrollment(student_year=record, class_folder_id=folder.id, starts_on=date.today()))
+
+
+@workspace.post("/groups")
+def create_group():
+    faculty = faculty_member()
+    if not g.identity.mentor:
+        abort(404)
+    try:
+        year = form_object(AcademicYear, "academic_year_id")
+        if not current_year(year):
+            raise ValueError("Choose the current academic year.")
+        group = MentorGroup(name=form_name(), academic_year=year, mentor=faculty)
+        db.session.add(group)
+        commit()
+    except ValueError as error:
+        return result("workspace.faculty", str(error), "danger")
+    return result("workspace.group_detail", "Mentor group created.", group_id=group.id)
+
+
+def candidates(group):
+    assigned = select(MentorAssignment.student_id).where(
+        MentorAssignment.academic_year_id == group.academic_year_id, MentorAssignment.ends_on.is_(None)
+    )
+    return select(StudentAcademicYear).join(Student).join(ClassEnrollment).join(ClassFolder).where(
+        StudentAcademicYear.academic_year_id == group.academic_year_id,
+        ClassFolder.archived_at.is_(None), *active(ClassEnrollment),
+        StudentAcademicYear.student_id.not_in(assigned),
+    )
+
+
+def scoped_group(group_id):
+    return db.first_or_404(group_query().where(MentorGroup.id == group_id))
+
+
+@workspace.get("/groups/<int:group_id>")
+def group_detail(group_id):
+    group = scoped_group(group_id)
+    picker = request.args.get("pick") == "1" and current_year(group.academic_year)
+    eligible = []
+    if picker:
+        eligible = db.session.scalars(search_students(filter_folders(candidates(group)))).all()
+    members = db.session.scalars(group_roster(group).order_by(Student.name)).all()
+    return render_template(
+        "workspace/directory.html", group=group, members=members, picker=picker, eligible=eligible,
+        filters=filter_choices(), editable=current_year(group.academic_year), current_enrollment=today_enrollment,
+    )
+
+
+@workspace.post("/groups/<int:group_id>")
+def edit_group(group_id):
+    group = scoped_group(group_id)
+    if not current_year(group.academic_year):
+        abort(404)
+    action = request.form.get("action")
+    try:
+        if action == "add":
+            identifiers = {int(item) for item in request.form.getlist("students")}
+            if not identifiers:
+                raise ValueError("Select at least one student.")
+            records = db.session.scalars(candidates(group).where(
+                StudentAcademicYear.student_id.in_(identifiers)
+            )).all()
+            if len(records) != len(identifiers):
+                raise ValueError("One or more students are already assigned or outside this academic year.")
+            db.session.add_all([
+                MentorAssignment(student_year=record, mentor_group_id=group.id, starts_on=date.today())
+                for record in records
+            ])
+        elif action == "remove":
+            assignment = db.first_or_404(select(MentorAssignment).where(
+                MentorAssignment.mentor_group_id == group.id,
+                MentorAssignment.student_id == request.form.get("student_id", type=int),
+                *active(MentorAssignment),
+            ))
+            assignment.ends_on = date.today()
+        else:
+            abort(400)
+        commit()
+    except ValueError as error:
+        db.session.rollback()
+        return result("workspace.group_detail", str(error), "danger", group_id=group_id)
+    return result("workspace.group_detail", "Mentor assignments updated.", group_id=group_id)
+
+
+@workspace.get("/classes/<int:folder_id>/students/<int:student_id>")
+def class_student(folder_id, student_id):
+    folder = scoped_folder(folder_id)
+    record = db.first_or_404(folder_roster(folder).where(StudentAcademicYear.student_id == student_id))
+    return render_template("workspace/record.html", folder=folder, record=record)
+
+
+@workspace.get("/groups/<int:group_id>/students/<int:student_id>")
+def group_student(group_id, student_id):
+    group = scoped_group(group_id)
+    record = db.first_or_404(group_roster(group).where(StudentAcademicYear.student_id == student_id))
+    return render_template("workspace/record.html", group=group, record=record)

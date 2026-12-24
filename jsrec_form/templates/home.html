@@ -3,4 +3,5 @@
 {% block content %}
   <h1 class="display-6 fw-semibold">JSREC-FORM</h1>
   <p class="text-body-secondary">Student Leave and On-Duty semester records</p>
+  {% if demo_enabled %}<a class="btn btn-primary" href="{{ url_for('workspace.index') }}">Open demo workspace</a>{% endif %}
 {% endblock %}

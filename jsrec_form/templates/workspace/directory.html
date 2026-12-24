@@ -1,0 +1,100 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import field_options, csrf_field %}
+{% set item = folder or group %}
+{% block page_title %}{{ item.name }}{% endblock %}
+{% block crumbs %}<span aria-current="page">{{ item.name }}</span>{% endblock %}
+{% block workspace %}
+<section class="page-intro">
+  <div><h1>{{ item.name }}</h1>
+  <p>{{ item.academic_year.name }}{% if folder %} · {{ folder.department.code }} · {{ folder.year_level.name }} · {{ folder.section.name }}{% endif %}</p></div>
+  {% if group and editable %}<a class="button primary" href="{{ url_for('workspace.group_detail', group_id=group.id, pick=1) }}">Select students</a>{% endif %}
+  {% if folder and folder.archived_at %}<span class="badge-status">Archived</span>{% endif %}
+</section>
+{% if folder and g.identity.workspace == 'faculty' and not folder.archived_at %}
+<section class="panel">
+  <h2>Manage folder</h2>
+  <details class="disclosure"><summary>Rename or archive</summary>
+    <div class="actions">
+      <form class="form-grid" method="post">
+        {{ csrf_field(csrf) }}
+        <label>Folder name<input name="name" value="{{ folder.name }}" required maxlength="160"></label>
+        <button class="button secondary" name="action" value="rename">Save name</button>
+      </form>
+      <form class="form-grid" method="post">
+        {{ csrf_field(csrf) }}
+        <button class="button secondary" name="action" value="archive">Archive folder</button>
+      </form>
+    </div>
+  </details>
+  {% if editable %}
+  <details class="disclosure"><summary>Add existing student</summary>
+    <form class="form-grid" method="post">
+      {{ csrf_field(csrf) }}
+      <label>Register number<input name="registration_number" required maxlength="48"></label>
+      <button class="button primary" name="action" value="enroll">Add student</button>
+    </form>
+  </details>
+  <details class="disclosure"><summary>Create student</summary>
+    <form class="form-grid" method="post">
+      {{ csrf_field(csrf) }}
+      <label>Student name<input name="student_name" required maxlength="160"></label>
+      <label>Register number<input name="registration_number" required maxlength="48" placeholder="DEMO-106"></label>
+      <button class="button primary" name="action" value="create_student">Create and enroll</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+<section class="panel">
+  <div class="section-bar"><h2>{{ 'Student directory' if folder else 'Assigned mentees' }}</h2></div>
+  {% if folder %}
+  <form class="form-grid" method="get" aria-label="Search students">
+    <label>Search by name or register number<input type="search" name="q" value="{{ request.args.get('q', '') }}" maxlength="160"></label>
+    <button class="button secondary">Search</button>
+  </form>
+  {% endif %}
+  {% if members %}
+  <table class="table roster">
+    <thead><tr><th scope="col">Student</th><th scope="col">Register number</th>{% if group and editable %}<th scope="col">Assignment</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for member in members %}
+      {% set target = url_for('workspace.class_student', folder_id=folder.id, student_id=member.student_id) if folder else url_for('workspace.group_student', group_id=group.id, student_id=member.student_id) %}
+      <tr><td><a href="{{ target }}">{{ member.student.name }}</a></td><td>{{ member.student.registration_number }}</td>
+      {% if group and editable %}
+      <td><form method="post">
+        {{ csrf_field(csrf) }}<input type="hidden" name="student_id" value="{{ member.student_id }}">
+        <button class="button secondary" name="action" value="remove" aria-label="Remove {{ member.student.name }}">Remove</button>
+      </form></td>
+      {% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">No students match this view.</p>{% endif %}
+</section>
+{% if picker %}
+<dialog open id="student-picker" aria-labelledby="picker-title">
+  <div class="section-bar"><h2 id="picker-title">Select mentees</h2><a class="button secondary" href="{{ url_for('workspace.group_detail', group_id=group.id) }}">Close</a></div>
+  <form class="form-grid filters" method="get">
+    <input type="hidden" name="pick" value="1">
+    <label>Student name or register number<input type="search" name="q" maxlength="160" value="{{ request.args.get('q','') }}"></label>
+    {% for key, label, options in filters %}{{ field_options(key, label, options, 'picker-', selected=request.args.get(key,'')) }}{% endfor %}
+    <button class="button secondary">Search</button>
+  </form>
+  {% if eligible %}
+  <form method="post" id="mentee-selection">
+    {{ csrf_field(csrf) }}
+    <fieldset><legend>Eligible students</legend>
+    <div class="picks">
+    {% for record in eligible %}
+      {% set enrollment = current_enrollment(record) %}
+      <label><input type="checkbox" name="students" value="{{ record.student_id }}"><span><strong>{{ record.student.name }}</strong><small>{{ record.student.registration_number }} · {{ enrollment.class_folder.department.code }} · {{ enrollment.class_folder.section.name }}</small></span></label>
+    {% endfor %}
+    </div>
+    </fieldset>
+    <div class="actions picker-actions"><output id="selected-count" aria-live="polite">0 selected</output><button class="button primary" name="action" value="add">Add selected</button></div>
+  </form>
+  {% else %}<p class="empty">No eligible students match these filters.</p>{% endif %}
+</dialog>
+<script src="{{ url_for('static', filename='picker.js') }}" defer></script>
+{% endif %}
+{% endblock %}

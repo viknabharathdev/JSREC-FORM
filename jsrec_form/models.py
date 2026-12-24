@@ -185,11 +185,8 @@ class MentorAssignment(EffectiveAssignment, db.Model):
         db.UniqueConstraint(
             "student_id", "academic_year_id", "active_slot", name="uq_mentor_assignment_active"
         ),
-        db.UniqueConstraint(
-            "student_id", "academic_year_id", "starts_on", name="uq_mentor_assignment_start"
-        ),
         db.CheckConstraint(
-            "ends_on IS NULL OR starts_on < ends_on", name="ck_mentor_assignment_dates"
+            "ends_on IS NULL OR starts_on <= ends_on", name="ck_mentor_assignment_dates"
         ),
     )
 

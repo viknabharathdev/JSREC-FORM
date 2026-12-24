@@ -1,0 +1,29 @@
+{% macro field_options(key, label, options, prefix='', required=false, selected='') %}
+<label for="{{ prefix }}{{ key }}">{{ label }}
+  <select id="{{ prefix }}{{ key }}" name="{{ key }}"{% if required %} required{% endif %}>
+    <option value="">{{ 'Select' if required else 'All' }} {{ label|lower }}</option>
+    {% for option in options %}<option value="{{ option.id }}"{% if selected == option.id|string %} selected{% endif %}>{{ option.name }}</option>{% endfor %}
+  </select>
+</label>
+{% endmacro %}
+
+{% macro csrf_field(token) %}<input type="hidden" name="csrf" value="{{ token }}">{% endmacro %}
+
+{% macro sheets(record) %}
+{% if record.semester_sheets %}
+  <div class="data-list">
+  {% for sheet in record.semester_sheets|sort(attribute='semester.starts_on', reverse=true) %}
+    <div class="data-row"><strong>{{ sheet.semester.name }}</strong>
+      <span class="badge-status {{ 'positive' if sheet.download_enabled else '' }}">PDF permission {{ 'enabled' if sheet.download_enabled else 'disabled' }}</span></div>
+  {% endfor %}
+  </div>
+{% else %}<p class="empty">No semester sheets have been created for this academic year.</p>{% endif %}
+{% endmacro %}
+
+{% macro folder_card(target, name, context, count) %}
+<a href="{{ target }}" class="folder-card">
+  <span class="folder-icon" aria-hidden="true"></span>
+  <span class="folder-label"><strong>{{ name }}</strong><small>{{ context }}</small></span>
+  <span class="folder-count">{{ count }} {{ 'student' if count == 1 else 'students' }}</span>
+</a>
+{% endmacro %}

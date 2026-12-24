@@ -28,13 +28,24 @@ python -m pytest -q
 
 The tests cover the Flask foundation and apply the migration to SQLite in memory with foreign keys enabled. Workspace tests use synthetic data and check cross-department mentoring, variable class and group sizes, assignment constraints, transfer history, and shared semester sheets.
 
+## Local demo dashboards
+
+```sh
+JSREC_DEMO=1 python -m flask --app jsrec_form demo-init
+JSREC_DEMO=1 python -m flask --app jsrec_form run
+```
+
+Open `/workspace/` and use **Demo identity** to switch between the synthetic student, faculty, mentor, and HOD identities. Development demo mode uses its own SQLite file under the Flask instance directory. The demo routes require the opt-in flag and a development or testing environment. Use synthetic student names and register numbers starting with `DEMO-`.
+
+Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. Dashboards show semester sheets and PDF permission status from the database. Application submissions and allowance usage are pending CP-004. Approval, fines, signatures, PDF generation, and download controls remain later checkpoints.
+
 ## Academic workspace data
 
 Each class folder represents one academic year, department, year level, and section. Its name and archive timestamp are independent of its academic coordinates. A mentor group belongs to one faculty member and academic year, and can include students from multiple departments and sections.
 
 A student has one profile and one shared academic-year record per year. Class enrollments, mentor assignments, and semester sheets reference that record. The database allows one open class enrollment and one open mentor assignment per student per academic year, one open advisor assignment per class, and one sheet per student per semester. A sheet starts with PDF download disabled.
 
-Assignment dates use an inclusive start and an exclusive end. A null end represents an open assignment. To transfer a student or replace an advisor, set the old assignment's end, flush it, then insert the replacement in the same transaction. Later workflows must validate that effective dates are within the academic year and that any backdated periods do not overlap.
+Assignment dates use an inclusive start and an exclusive end. A null end represents an open assignment. Same-day mentor removals preserve a zero-day history entry and allow immediate reassignment. Revision 0001 cannot represent that history, so the downgrade stops if such records exist. To transfer a student or replace an advisor, set the old assignment's end, flush it, then insert the replacement in the same transaction. Later workflows must validate that effective dates are within the academic year and that any backdated periods do not overlap.
 
 ## Checkpoint status
 
@@ -42,7 +53,7 @@ Assignment dates use an inclusive start and an exclusive end. A null end represe
 | --- | --- | --- |
 | CP-001 | Flask project foundation | Implemented |
 | CP-002 | MySQL database architecture and models | Implemented |
-| CP-003 | Student, Faculty, and HOD dashboards | Pending |
+| CP-003 | Student, Faculty, and HOD dashboards | Implemented |
 | CP-004 | Leave and OD application popups | Pending |
 | CP-005 | Faculty assignments and sequential approvals | Pending |
 | CP-006 | Fines and payment verification | Pending |

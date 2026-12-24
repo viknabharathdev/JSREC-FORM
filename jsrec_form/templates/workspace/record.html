@@ -1,0 +1,16 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import sheets %}
+{% set item = folder or group %}
+{% block page_title %}{{ record.student.name }}{% endblock %}
+{% block crumbs %}
+<a href="{{ url_for('workspace.class_detail', folder_id=folder.id) if folder else url_for('workspace.group_detail', group_id=group.id) }}">{{ item.name }}</a>
+<span aria-current="page">Semester record</span>
+{% endblock %}
+{% block workspace %}
+<section class="page-intro"><div><h1>{{ record.student.name }}</h1><p>{{ record.student.registration_number }} · {{ record.academic_year.name }}</p></div></section>
+<section class="panel">
+  <h2>Semester record preview</h2>
+  {{ sheets(record) }}
+  <p class="empty">Application details will appear when submission records are available.</p>
+</section>
+{% endblock %}

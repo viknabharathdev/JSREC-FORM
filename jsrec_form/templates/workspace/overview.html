@@ -1,0 +1,67 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import field_options, csrf_field, folder_card %}
+{% block page_title %}{{ 'Department dashboard' if department else 'Faculty workspace' }}{% endblock %}
+{% block crumbs %}<span aria-current="page">{{ 'Department dashboard' if department else 'Faculty workspace' }}</span>{% endblock %}
+{% block workspace %}
+<section class="page-intro"><div>
+  <h1>{{ department.name if department else 'Faculty workspace' }}</h1>
+  <p>{{ department.code ~ ' department dashboard' if department else g.identity.name }}</p>
+</div></section>
+{% if department %}
+<div class="metrics">
+  <section class="panel metric"><h2>Class folders</h2><strong>{{ total_classes }}</strong></section>
+  <section class="panel metric"><h2>Enrolled students</h2><strong>{{ total_students }}</strong></section>
+  <section class="panel metric"><h2>Approvals</h2><p>Pending approval and application summaries will appear when the approval workflow is available.</p></section>
+</div>
+{% endif %}
+{% if department or g.identity.advisor_department %}
+<section id="classes" class="panel">
+  <div class="section-bar"><h2>Class folders</h2>
+    {% if not department %}<a class="button secondary" href="{{ url_for('workspace.faculty', archive='0' if request.args.get('archive') == '1' else '1') }}">{{ 'View active' if request.args.get('archive') == '1' else 'View archived' }}</a>{% endif %}
+  </div>
+  {% if g.identity.advisor_department %}
+  <details class="disclosure"><summary>New class folder</summary>
+    <form class="form-grid" method="post" action="{{ url_for('workspace.create_folder') }}">
+      {{ csrf_field(csrf) }}
+      <label>Folder name<input required name="name" maxlength="160"></label>
+      {% for key, label, options in filters %}
+        {% set choices = options|selectattr('code','equalto',g.identity.advisor_department)|list if key == 'department_id' else options %}
+        {{ field_options(key, label, choices, 'new-', true) }}
+      {% endfor %}
+      <button class="button primary">Create folder</button>
+    </form>
+  </details>
+  {% endif %}
+  <form class="form-grid filters" method="get" aria-label="Filter class folders">
+    {% if request.args.get('archive') == '1' %}<input type="hidden" name="archive" value="1">{% endif %}
+    <label>Search folders<input name="q" value="{{ request.args.get('q','') }}" maxlength="160" type="search"></label>
+    {% for key, label, options in filters %}{{ field_options(key, label, options, 'filter-', selected=request.args.get(key,'')) }}{% endfor %}
+    <label>View<select name="view"><option value="grid">Grid</option><option value="list"{% if request.args.get('view') == 'list' %} selected{% endif %}>List</option></select></label>
+    <button class="button secondary">Apply filters</button>
+  </form>
+  <div class="folder-grid {{ 'list-view' if request.args.get('view') == 'list' else '' }}">
+  {% for folder, count in folders %}
+    {{ folder_card(url_for('workspace.class_detail', folder_id=folder.id), folder.name, folder.academic_year.name ~ ' · ' ~ folder.department.code ~ ' · ' ~ folder.year_level.name ~ ' · ' ~ folder.section.name, count) }}
+  {% else %}<p class="empty">No class folders match this view.</p>{% endfor %}
+  </div>
+</section>
+{% endif %}
+{% if not department and g.identity.mentor %}
+<section id="groups" class="panel">
+  <h2>Mentor groups</h2>
+  <details class="disclosure"><summary>New mentor group</summary>
+    <form class="form-grid" method="post" action="{{ url_for('workspace.create_group') }}">
+      {{ csrf_field(csrf) }}
+      <label>Group name<input required name="name" maxlength="160"></label>
+      {{ field_options(filters[0][0], filters[0][1], filters[0][2], 'mentor-', true) }}
+      <button class="button primary">Create group</button>
+    </form>
+  </details>
+  <div class="folder-grid">
+  {% for group, count in groups %}
+    {{ folder_card(url_for('workspace.group_detail', group_id=group.id), group.name, group.academic_year.name, count) }}
+  {% else %}<p class="empty">No mentor groups yet.</p>{% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

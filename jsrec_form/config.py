@@ -9,8 +9,11 @@ def load_config():
         raise ValueError("JSREC_ENV must be development or testing.")
 
     testing = environment == "testing"
+    demo = os.getenv("JSREC_DEMO") == "1"
     if testing:
         database_url = "sqlite:///:memory:"
+    elif demo:
+        database_url = "sqlite:///cp003-demo.sqlite"
     else:
         database_url = URL.create(
             "mysql+pymysql",
@@ -24,6 +27,8 @@ def load_config():
 
     return {
         "TESTING": testing,
+        "ENVIRONMENT": environment,
+        "DEMO_ENABLED": demo,
         "SECRET_KEY": os.getenv("SECRET_KEY") or None,
         "SQLALCHEMY_DATABASE_URI": database_url,
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,

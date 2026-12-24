@@ -1,0 +1,33 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import sheets %}
+{% block page_title %}Student dashboard{% endblock %}
+{% block crumbs %}<span aria-current="page">Student dashboard</span>{% endblock %}
+{% block workspace %}
+<section class="page-intro">
+  <div><h1>Student dashboard</h1><p>{{ profile.name }} · {{ profile.registration_number }}</p></div>
+</section>
+<div class="bento">
+  <section class="panel">
+    <h2>Academic profile</h2>
+    {% if enrollment %}
+      {% set folder = enrollment.class_folder %}
+      <p>{{ folder.department.name }}<br>{{ folder.year_level.name }} · {{ folder.section.name }} · {{ folder.academic_year.name }}</p>
+    {% else %}<p class="empty">No current class enrollment.</p>{% endif %}
+    <dl class="profile-grid">
+      <div><dt>Class advisor</dt><dd>{{ advisor.name if advisor else 'Unassigned' }}</dd></div>
+      <div><dt>Mentor</dt><dd>{{ mentor.name if mentor else 'Unassigned' }}</dd></div>
+    </dl>
+  </section>
+  <section class="panel">
+    <h2>Applications</h2>
+    <div class="actions"><button class="button" disabled>Apply for leave</button><button class="button" disabled>Apply for OD</button></div>
+    <p class="empty">Applications open in CP-004. Status totals, recent records, and remaining allowance are currently unavailable.</p>
+  </section>
+  <section class="panel wide">
+    <h2>Semester sheet preview</h2>
+    {% for record in records %}<h3>{{ record.academic_year.name }}</h3>{{ sheets(record) }}
+    {% else %}<p class="empty">No academic records yet.</p>{% endfor %}
+    <p class="empty">Semester PDF generation is scheduled for CP-008.</p>
+  </section>
+</div>
+{% endblock %}
