@@ -97,3 +97,27 @@ dialog::backdrop { background: #14234c99; }
   .demo-selector label { grid-column: 1 / -1; }
   .topbar { min-height: 0; }
 }
+.allowance strong { color: var(--blue); font-size: 1.35rem; }
+.application-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .85rem 0 0; }
+.application-counts div { padding: .45rem; border: 1px solid var(--border); border-radius: .45rem; }
+.application-counts dt { color: var(--muted); font-size: .78rem; }
+.application-counts dd { margin: 0; font-size: 1.12rem; font-weight: 700; }
+.application-modal { --bs-modal-width: 39rem; }
+.application-modal .modal-form { display: flex; flex-direction: column; min-height: 0; }
+.application-modal .modal-body { overflow-y: auto; }
+.application-profile { padding: .75rem; margin: 0 0 .85rem; background: var(--surface); border-radius: .5rem; }
+.application-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.application-fields .description { grid-column: 1 / -1; }
+.application-fields input[type=date] { min-width: 0; }
+.application-fields legend { float: none; width: auto; font-size: .87rem; font-weight: 640; margin: 0 0 .25rem; }
+.application-fields fieldset label { margin-right: .4rem; }
+.submitted-description { white-space: pre-wrap; }
+.application-rows { margin: .5rem 0 1rem; table-layout: fixed; font-size: .82rem; }
+.application-rows .badge-status { display: inline-block; }
+@media (max-width: 900px) {
+  .application-rows thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .application-rows tr { display: block; border-bottom: 1px solid var(--border); padding: .45rem 0; }
+  .application-rows td:not(.signature-cell) { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 2fr); gap: .4rem; border: 0; }
+  .application-rows td::before { content: attr(data-label); font-weight: 640; }
+  .application-rows .signature-cell:empty { display: none; }
+}

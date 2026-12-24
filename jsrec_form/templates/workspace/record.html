@@ -1,5 +1,5 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import sheets %}
+{% from "workspace/components.html" import sheets with context %}
 {% set item = folder or group %}
 {% block page_title %}{{ record.student.name }}{% endblock %}
 {% block crumbs %}
@@ -11,6 +11,5 @@
 <section class="panel">
   <h2>Semester record preview</h2>
   {{ sheets(record) }}
-  <p class="empty">Application details will appear when submission records are available.</p>
 </section>
 {% endblock %}

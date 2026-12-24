@@ -8,6 +8,10 @@ def load_config():
     if environment not in {"development", "testing"}:
         raise ValueError("JSREC_ENV must be development or testing.")
 
+    allowance = int(os.getenv("JSREC_SEMESTER_ALLOWANCE", "6"))
+    if allowance < 0:
+        raise ValueError("JSREC_SEMESTER_ALLOWANCE must be nonnegative.")
+
     testing = environment == "testing"
     demo = os.getenv("JSREC_DEMO") == "1"
     if testing:
@@ -29,6 +33,7 @@ def load_config():
         "TESTING": testing,
         "ENVIRONMENT": environment,
         "DEMO_ENABLED": demo,
+        "SEMESTER_ALLOWANCE": allowance,
         "SECRET_KEY": os.getenv("SECRET_KEY") or None,
         "SQLALCHEMY_DATABASE_URI": database_url,
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,

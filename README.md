@@ -13,7 +13,7 @@ python -m pip install -r requirements.txt
 python -m flask --app jsrec_form run
 ```
 
-Open the home page at `http://127.0.0.1:5000/`. An HTTP GET to `/health` returns `{"status":"ok"}` when Flask can serve requests. Both routes work without a running database. The home template loads Bootstrap 5 CSS from jsDelivr.
+Open the home page at `http://127.0.0.1:5000/`. An HTTP GET to `/health` returns `{"status":"ok"}` when Flask can serve requests. Both routes work without a running database. Bootstrap 5.3.3 is served locally from the pinned vendor assets.
 
 For database development, create an empty MySQL 8.4 database, copy `.env.example` to `.env`, and set `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, and `MYSQL_PASSWORD`. The Flask CLI loads `.env` automatically. Keep credentials in your untracked `.env` and set a private random `SECRET_KEY` before adding Flask sessions or other signed state. Apply the schema with a database user that can run migrations.
 
@@ -37,7 +37,7 @@ JSREC_DEMO=1 python -m flask --app jsrec_form run
 
 Open `/workspace/` and use **Demo identity** to switch between the synthetic student, faculty, mentor, and HOD identities. Development demo mode uses its own SQLite file under the Flask instance directory. The demo routes require the opt-in flag and a development or testing environment. Use synthetic student names and register numbers starting with `DEMO-`.
 
-Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. Dashboards show semester sheets and PDF permission status from the database. Application submissions and allowance usage are pending CP-004. Approval, fines, signatures, PDF generation, and download controls remain later checkpoints.
+Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. Dashboards show semester sheets and PDF permission status from the database. The student can submit Leave and OD entries on the active semester sheet when a mentor and class advisor are assigned. `JSREC_SEMESTER_ALLOWANCE` defaults to six combined entries per semester. Each application uses one entry regardless of duration. Requests start at Pending Mentor Approval. Approval, fines, signatures, PDF generation, and download controls remain later checkpoints.
 
 ## Academic workspace data
 
@@ -54,7 +54,7 @@ Assignment dates use an inclusive start and an exclusive end. A null end represe
 | CP-001 | Flask project foundation | Implemented |
 | CP-002 | MySQL database architecture and models | Implemented |
 | CP-003 | Student, Faculty, and HOD dashboards | Implemented |
-| CP-004 | Leave and OD application popups | Pending |
+| CP-004 | Leave and OD application popups | Implemented |
 | CP-005 | Faculty assignments and sequential approvals | Pending |
 | CP-006 | Fines and payment verification | Pending |
 | CP-007 | Electronic signatures and immutable approval dates | Pending |

@@ -1,0 +1,73 @@
+from datetime import date, datetime, timezone
+from hashlib import sha256
+from json import dumps
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+
+from .extensions import db
+from .models import Application, SemesterSheet
+
+
+COLLEGE_TIME = ZoneInfo("Asia/Kolkata")
+
+
+def display_ist(timestamp):
+    local = timestamp.replace(tzinfo=timezone.utc).astimezone(COLLEGE_TIME)
+    return local.strftime("%d %b %Y, %H:%M IST")
+
+
+def current_sheet(record, today):
+    if record is None:
+        return None
+    matching = [
+        sheet for sheet in record.semester_sheets
+        if sheet.semester.starts_on <= today < sheet.semester.ends_on
+    ]
+    return matching[0] if len(matching) == 1 else None
+
+
+class SubmissionError(ValueError):
+    pass
+
+
+def submit(form, sheet, kind, mentor, advisor, allowance):
+    try:
+        start = date.fromisoformat(form.get("from_date", ""))
+        end = date.fromisoformat(form.get("to_date", ""))
+    except ValueError:
+        raise SubmissionError("Enter valid from and to dates.") from None
+    if start > end:
+        raise SubmissionError("To date must be on or after from date.")
+    if not sheet.semester.starts_on <= start <= end < sheet.semester.ends_on:
+        raise SubmissionError("Both dates must fall within the current semester.")
+
+    description = form.get("description", "").strip()
+    if not description or len(description) > 500:
+        raise SubmissionError("Enter a reason or description of 1–500 characters.")
+    flags = [form.get(field) for field in ("mentor_informed", "advisor_informed")]
+    if any(flag not in ("yes", "no") for flag in flags):
+        raise SubmissionError("Select Yes or No for both informed questions.")
+
+    normalized = dumps([kind, start.isoformat(), end.isoformat(), " ".join(description.split()).casefold()])
+    digest = sha256(normalized.encode()).hexdigest()
+    # Serialize writers for this sheet before checking duplicate and quota state.
+    db.session.execute(select(SemesterSheet.id).where(
+        SemesterSheet.id == sheet.id
+    ).with_for_update()).scalar_one()
+    existing = db.session.scalars(select(Application.request_digest).where(
+        Application.sheet_id == sheet.id
+    )).all()
+    if digest in existing:
+        raise SubmissionError("This application has already been submitted.")
+    if len(existing) >= allowance:
+        raise SubmissionError("The semester application allowance has been used.")
+
+    application = Application(
+        sheet=sheet, kind=kind, from_date=start, to_date=end, description=description,
+        mentor_informed=flags[0] == "yes", advisor_informed=flags[1] == "yes",
+        submitted_at=datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0),
+        mentor_id=mentor.id, advisor_id=advisor.id, request_digest=digest,
+    )
+    db.session.add(application)
+    return application

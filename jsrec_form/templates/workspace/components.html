@@ -9,12 +9,28 @@
 
 {% macro csrf_field(token) %}<input type="hidden" name="csrf" value="{{ token }}">{% endmacro %}
 
-{% macro sheets(record) %}
+{% macro sheets(record, link_applications=false) %}
 {% if record.semester_sheets %}
   <div class="data-list">
   {% for sheet in record.semester_sheets|sort(attribute='semester.starts_on', reverse=true) %}
     <div class="data-row"><strong>{{ sheet.semester.name }}</strong>
       <span class="badge-status {{ 'positive' if sheet.download_enabled else '' }}">PDF permission {{ 'enabled' if sheet.download_enabled else 'disabled' }}</span></div>
+    {% if sheet.applications %}
+    <table class="table application-rows">
+      <thead><tr><th scope="col">Application</th><th scope="col">Dates</th><th scope="col">Reason or description</th><th scope="col">Status</th><th scope="col">Mentor signature / date</th><th scope="col">Advisor signature / date</th><th scope="col">HOD signature / date</th></tr></thead>
+      <tbody>
+      {% for app in sheet.applications %}
+        <tr>
+          <td data-label="Application">{% if link_applications %}<a href="{{ url_for('workspace.application_detail', application_id=app.id) }}">{{ application_kinds[app.kind] }} #{{ app.id }}</a>{% else %}{{ application_kinds[app.kind] }} #{{ app.id }}{% endif %}</td>
+          <td data-label="Dates">{{ app.from_date.strftime('%d %b %Y') }} – {{ app.to_date.strftime('%d %b %Y') }}</td>
+          <td data-label="Reason or description">{{ app.description }}</td>
+          <td data-label="Status"><span class="badge-status">{{ application_stages[app.status] }}</span></td>
+          <td class="signature-cell"></td><td class="signature-cell"></td><td class="signature-cell"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="empty">No applications on this semester sheet.</p>{% endif %}
   {% endfor %}
   </div>
 {% else %}<p class="empty">No semester sheets have been created for this academic year.</p>{% endif %}

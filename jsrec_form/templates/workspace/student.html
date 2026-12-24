@@ -1,5 +1,12 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import sheets %}
+{% from "workspace/components.html" import sheets with context %}
+{% block styles %}
+  {{ super() }}
+  <script defer src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"
+          integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+          crossorigin="anonymous"></script>
+  <script defer src="{{ url_for('static', filename='applications.js') }}"></script>
+{% endblock %}
 {% block page_title %}Student dashboard{% endblock %}
 {% block crumbs %}<span aria-current="page">Student dashboard</span>{% endblock %}
 {% block workspace %}
@@ -20,14 +27,49 @@
   </section>
   <section class="panel">
     <h2>Applications</h2>
-    <div class="actions"><button class="button" disabled>Apply for leave</button><button class="button" disabled>Apply for OD</button></div>
-    <p class="empty">Applications open in CP-004. Status totals, recent records, and remaining allowance are currently unavailable.</p>
+    {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+    {% if sheet %}
+      <p class="allowance"><strong>{{ remaining }}</strong> remaining · {{ used }} of {{ allowance }} entries used in {{ sheet.semester.name }}</p>
+      <p class="empty">Provisional allowance shared by Leave and OD.</p>
+    {% else %}
+      <p class="empty">The allowance is available when you have an active semester sheet.</p>
+    {% endif %}
+    <div class="actions">
+      {% for kind, label in application_kinds.items() %}
+        <button type="button" class="button primary" data-bs-toggle="modal" data-bs-target="#apply-{{ kind }}"
+                {% if not available or not remaining %}disabled{% endif %}>Apply for {{ 'leave' if kind == 'leave' else 'OD' }}</button>
+      {% endfor %}
+    </div>
+    {% if not available %}<p class="empty">An active semester sheet, class enrollment, mentor, and class advisor are required.</p>{% endif %}
+    <dl class="application-counts" aria-label="Application totals across all semesters">
+      {% for key, label in [('total','Total submitted'), ('leave','Leave'), ('od','OD'),
+                           ('pending','Pending'), ('approved','Approved'), ('rejected','Rejected')] %}
+        <div><dt>{{ label }}</dt><dd>{{ counts[key] }}</dd></div>
+      {% endfor %}
+    </dl>
+  </section>
+  <section class="panel wide">
+    <h2>Recent applications</h2>
+    {% if recent %}
+    <div class="data-list">
+      {% for app in recent %}<div class="data-row">
+        <a href="{{ url_for('workspace.application_detail', application_id=app.id) }}">{{ application_kinds[app.kind] }} #{{ app.id }}</a>
+        <span>{{ display_ist(app.submitted_at) }}</span>
+        <span class="badge-status">{{ application_stages[app.status] }}</span>
+      </div>{% endfor %}
+    </div>
+    {% else %}<p class="empty">You have no submitted applications yet.</p>{% endif %}
   </section>
   <section class="panel wide">
     <h2>Semester sheet preview</h2>
-    {% for record in records %}<h3>{{ record.academic_year.name }}</h3>{{ sheets(record) }}
+    {% for record in records %}<h3>{{ record.academic_year.name }}</h3>{{ sheets(record, link_applications=true) }}
     {% else %}<p class="empty">No academic records yet.</p>{% endfor %}
     <p class="empty">Semester PDF generation is scheduled for CP-008.</p>
   </section>
 </div>
+{% if available %}
+  {% for kind, label in application_kinds.items() %}
+    {% include "workspace/application_modal.html" %}
+  {% endfor %}
+{% endif %}
 {% endblock %}

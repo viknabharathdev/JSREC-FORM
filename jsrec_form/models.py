@@ -232,3 +232,44 @@ class SemesterSheet(db.Model):
         db.Index("ix_semester_sheet_semester_year", "semester_id", "academic_year_id"),
         db.UniqueConstraint("student_id", "semester_id", name="uq_semester_sheet_student_term"),
     )
+
+
+class Application(db.Model):
+    """One Leave or On-Duty row on a student's existing semester sheet."""
+
+    KINDS = {"leave": "Leave", "od": "On-Duty (OD)"}
+    STAGES = {
+        "pending_mentor": "Pending Mentor Approval",
+        "pending_advisor": "Pending Class Advisor Approval",
+        "pending_hod": "Pending HOD Approval",
+        "approved": "Approved",
+        "rejected": "Rejected",
+    }
+
+    id = db.Column(db.Integer, primary_key=True)
+    sheet_id = db.Column(db.ForeignKey("semester_sheet.id"), nullable=False)
+    kind = db.Column(db.String(8), nullable=False)
+    from_date = db.Column(db.Date, nullable=False)
+    to_date = db.Column(db.Date, nullable=False)
+    description = db.Column(db.String(500), nullable=False)
+    mentor_informed = db.Column(db.Boolean, nullable=False)
+    advisor_informed = db.Column(db.Boolean, nullable=False)
+    submitted_at = db.Column(db.DateTime, nullable=False)
+    status = db.Column(db.String(24), nullable=False, server_default="pending_mentor")
+    mentor_id = db.Column(db.ForeignKey("faculty.id"), nullable=False, index=True)
+    advisor_id = db.Column(db.ForeignKey("faculty.id"), nullable=False, index=True)
+    request_digest = db.Column(db.String(64), nullable=False)
+
+    sheet = db.relationship(SemesterSheet, backref=db.backref("applications", order_by="Application.id"))
+    mentor = db.relationship(Faculty, foreign_keys=[mentor_id])
+    advisor = db.relationship(Faculty, foreign_keys=[advisor_id])
+
+    __table_args__ = (
+        db.UniqueConstraint("sheet_id", "request_digest", name="uq_application_sheet_request"),
+        db.CheckConstraint("from_date <= to_date", name="ck_application_dates"),
+        db.CheckConstraint("kind IN ('leave', 'od')", name="ck_application_kind"),
+        db.CheckConstraint(
+            "status IN ('pending_mentor', 'pending_advisor', 'pending_hod', 'approved', 'rejected')",
+            name="ck_application_status",
+        ),
+    )

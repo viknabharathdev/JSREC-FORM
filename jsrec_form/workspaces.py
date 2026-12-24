@@ -1,14 +1,15 @@
 from datetime import date, datetime, timezone
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
-from sqlalchemy import func, or_, select
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 
+from .applications import COLLEGE_TIME, SubmissionError, current_sheet, display_ist, submit
 from .demo import IDENTITIES, load_identity
 from .extensions import db
 from .models import (
-    AcademicYear, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, Faculty,
-    MentorAssignment, MentorGroup, Section, Student, StudentAcademicYear, YearLevel,
+    AcademicYear, Application, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, Faculty,
+    MentorAssignment, MentorGroup, Section, SemesterSheet, Student, StudentAcademicYear, YearLevel,
 )
 
 
@@ -18,7 +19,11 @@ workspace.before_request(load_identity)
 
 @workspace.context_processor
 def ui_context():
-    return {"identities": IDENTITIES, "csrf": session["demo_csrf"]}
+    return {
+        "identities": IDENTITIES, "csrf": session["demo_csrf"],
+        "application_kinds": Application.KINDS, "application_stages": Application.STAGES,
+        "display_ist": display_ist,
+    }
 
 
 @workspace.post("/identity")
@@ -45,8 +50,8 @@ def faculty_member():
     return db.first_or_404(select(Faculty).where(Faculty.staff_code == g.identity.code))
 
 
-def active(model):
-    return (model.ends_on.is_(None), model.starts_on <= date.today())
+def active(model, today=None):
+    return (model.ends_on.is_(None), model.starts_on <= (today or date.today()))
 
 
 def current_year(year):
@@ -117,32 +122,107 @@ def enrollment_count(query):
     return db.session.scalar(select(func.count()).select_from(query.subquery()))
 
 
-def today_enrollment(record):
-    return next((e for e in record.enrollments if e.ends_on is None and e.starts_on <= date.today()), None)
+def today_enrollment(record, today=None):
+    today = today or date.today()
+    return next((e for e in record.enrollments if e.ends_on is None and e.starts_on <= today), None)
 
 
-@workspace.get("/student")
-def student():
-    require("student")
+def student_context():
     profile = db.first_or_404(select(Student).where(Student.registration_number == g.identity.code))
+    today = datetime.now(COLLEGE_TIME).date()
     records = sorted(profile.academic_year_records, key=lambda r: r.academic_year.starts_on, reverse=True)
-    record = next((r for r in records if current_year(r.academic_year)), None)
-    enrollment = today_enrollment(record) if record else None
+    record = next((
+        r for r in records if r.academic_year.starts_on <= today < r.academic_year.ends_on
+    ), None)
+    enrollment = today_enrollment(record, today) if record else None
     advisor = None
     mentor = None
     if enrollment:
         advisor = db.session.scalar(select(Faculty).join(ClassAdvisorAssignment).where(
             ClassAdvisorAssignment.class_folder_id == enrollment.class_folder_id,
-            *active(ClassAdvisorAssignment),
+            *active(ClassAdvisorAssignment, today),
         ))
     if record:
         mentor = db.session.scalar(select(Faculty).join(MentorGroup).join(MentorAssignment).where(
             MentorAssignment.student_id == record.student_id,
             MentorAssignment.academic_year_id == record.academic_year_id,
-            *active(MentorAssignment),
+            *active(MentorAssignment, today),
         ))
-    return render_template("workspace/student.html", profile=profile, enrollment=enrollment,
-                           advisor=advisor, mentor=mentor, records=records)
+    return dict(profile=profile, records=records, enrollment=enrollment, advisor=advisor,
+                mentor=mentor, sheet=current_sheet(record, today))
+
+
+def render_student(error=None, dialog=None):
+    context = student_context()
+    sheet = context["sheet"]
+    allowance = current_app.config["SEMESTER_ALLOWANCE"]
+    history = sorted(
+        (app for record in context["records"] for term in record.semester_sheets for app in term.applications),
+        key=lambda app: (app.submitted_at, app.id), reverse=True,
+    )
+    counts = {kind: sum(app.kind == kind for app in history) for kind in Application.KINDS}
+    counts.update({status: sum(app.status == status for app in history)
+                   for status in ("approved", "rejected")})
+    counts["pending"] = sum(app.status.startswith("pending_") for app in history)
+    counts["total"] = len(history)
+    used = len(sheet.applications) if sheet else 0
+    available = bool(sheet and context["mentor"] and context["advisor"] and context["enrollment"]
+                     and not context["enrollment"].class_folder.archived_at)
+    return render_template(
+        "workspace/student.html", **context, error=error, open_dialog=dialog,
+        available=available, remaining=max(0, allowance - used), used=used, allowance=allowance,
+        counts=counts, recent=history[:5],
+    ), 422 if error else 200
+
+
+@workspace.get("/student")
+def student():
+    require("student")
+    return render_student()
+
+
+@workspace.post("/student/applications/<kind>")
+def submit_application(kind):
+    require("student")
+    if kind not in Application.KINDS:
+        abort(404)
+    # SQLite has no row locks. Reserve the write transaction before any DB reads.
+    if db.engine.dialect.name == "sqlite":
+        db.session.execute(text("BEGIN IMMEDIATE"))
+    elif db.engine.dialect.name == "mysql":
+        # After obtaining the sheet lock, read any applications committed by
+        # the previous writer. Avoid locking unrelated application index gaps.
+        db.session.connection(execution_options={"isolation_level": "READ COMMITTED"})
+    context = student_context()
+    sheet, enrollment = context["sheet"], context["enrollment"]
+    mentor, advisor = context["mentor"], context["advisor"]
+    if sheet is None or enrollment is None or enrollment.class_folder.archived_at:
+        db.session.rollback()
+        return render_student("An active semester sheet and class enrollment are required.")
+    if mentor is None or advisor is None:
+        db.session.rollback()
+        return render_student("A mentor and class advisor must be assigned before you can submit.")
+    try:
+        submit(request.form, sheet, kind, mentor, advisor,
+               current_app.config["SEMESTER_ALLOWANCE"])
+        db.session.commit()
+    except SubmissionError as error:
+        db.session.rollback()
+        return render_student(str(error), kind)
+    except IntegrityError:
+        db.session.rollback()
+        return render_student("The submission conflicts with an existing record. Review your application history.", kind)
+    return result("workspace.student", "Application submitted.")
+
+
+@workspace.get("/student/applications/<int:application_id>")
+def application_detail(application_id):
+    require("student")
+    application = db.first_or_404(
+        select(Application).join(SemesterSheet).join(Student, Student.id == SemesterSheet.student_id)
+        .where(Application.id == application_id, Student.registration_number == g.identity.code)
+    )
+    return render_template("workspace/application.html", application=application)
 
 
 def dashboard_folders():
