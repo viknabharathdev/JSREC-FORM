@@ -133,3 +133,10 @@ dialog::backdrop { background: #14234c99; }
 @media (max-width: 700px) {
   .review-actions { grid-template-columns: 1fr; }
 }
+
+.fine-summary { margin: .65rem 0; padding: .65rem; background: #f8faff; border: 1px solid var(--border); border-radius: .55rem; }
+.fine-summary .data-row { padding-top: 0; }
+.fine-summary p { overflow-wrap: anywhere; }
+
+.notice.warning { background: #fff2ce; color: #653c00; }
+.fine-verification-history { color: var(--muted); }

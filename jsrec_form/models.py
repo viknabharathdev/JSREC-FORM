@@ -325,3 +325,77 @@ class ApprovalDecision(db.Model):
             name="ck_approval_decision_transition",
         ),
     )
+
+
+class Fine(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    application_id = db.Column(db.ForeignKey("application.id"), nullable=False)
+    stage = db.Column(db.String(8), nullable=False)
+    reviewer_id = db.Column(db.ForeignKey("faculty.id"), nullable=False, index=True)
+    amount = db.Column(db.Numeric(10, 2), nullable=False)
+    reason = db.Column(db.String(1000), nullable=False)
+    assigned_at = db.Column(db.DateTime, nullable=False)
+    status = db.Column(db.String(24), nullable=False, server_default="outstanding", index=True)
+
+    application = db.relationship(Application, backref=db.backref("fines", order_by="Fine.id"))
+    reviewer = db.relationship(Faculty)
+
+    __table_args__ = (
+        db.UniqueConstraint("application_id", "stage", name="uq_fine_application_stage"),
+        db.CheckConstraint("stage IN ('mentor', 'advisor')", name="ck_fine_stage"),
+        db.CheckConstraint("amount > 0", name="ck_fine_amount"),
+        db.CheckConstraint("LENGTH(TRIM(reason)) > 0", name="ck_fine_reason"),
+        db.CheckConstraint(
+            "status IN ('outstanding', 'pending_verification', 'verified')", name="ck_fine_status"
+        ),
+    )
+
+    @property
+    def latest_declaration(self):
+        return self.declarations[-1] if self.declarations else None
+
+
+class PaymentDeclaration(db.Model):
+    METHODS = {"cash": "Cash", "bank_transfer": "Bank transfer", "other": "Other offline method"}
+
+    id = db.Column(db.Integer, primary_key=True)
+    fine_id = db.Column(db.ForeignKey("fine.id"), nullable=False, index=True)
+    method = db.Column(db.String(16), nullable=False)
+    reference = db.Column(db.String(120))
+    payment_date = db.Column(db.Date, nullable=False)
+    remarks = db.Column(db.String(1000))
+    recorded_at = db.Column(db.DateTime, nullable=False)
+
+    fine = db.relationship(Fine, backref=db.backref("declarations", order_by="PaymentDeclaration.id"))
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "method IN ('cash', 'bank_transfer', 'other')", name="ck_payment_declaration_method"
+        ),
+        db.CheckConstraint(
+            "method <> 'bank_transfer' OR (reference IS NOT NULL AND LENGTH(TRIM(reference)) > 0)",
+            name="ck_payment_declaration_reference",
+        ),
+    )
+
+
+class PaymentVerification(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    declaration_id = db.Column(db.ForeignKey("payment_declaration.id"), nullable=False, unique=True)
+    reviewer_id = db.Column(db.ForeignKey("faculty.id"), nullable=False, index=True)
+    decision = db.Column(db.String(8), nullable=False)
+    reason = db.Column(db.String(1000))
+    decided_at = db.Column(db.DateTime, nullable=False)
+
+    declaration = db.relationship(PaymentDeclaration, backref=db.backref("verification", uselist=False))
+    reviewer = db.relationship(Faculty)
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "decision IN ('verified', 'rejected')", name="ck_payment_verification_decision"
+        ),
+        db.CheckConstraint(
+            "decision <> 'rejected' OR (reason IS NOT NULL AND LENGTH(TRIM(reason)) > 0)",
+            name="ck_payment_verification_reason",
+        ),
+    )

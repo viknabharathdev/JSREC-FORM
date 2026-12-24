@@ -1,0 +1,12 @@
+.college-banner {
+  background: #fff;
+  border-bottom: 1px solid #e0e6ee;
+  padding: .35rem .75rem;
+}
+.college-banner img {
+  display: block;
+  width: 100%;
+  max-width: 922px;
+  height: auto;
+  margin-inline: auto;
+}

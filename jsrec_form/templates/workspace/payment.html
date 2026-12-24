@@ -1,0 +1,79 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import fine_summary, csrf_field with context %}
+{% block page_title %}Fine payment{% endblock %}
+{% block crumbs %}
+<a href="{{ url_for('workspace.student') ~ '#fines' if student_view else url_for('workspace.payment_inbox', stage=fine.stage) }}">Fines and payments</a>
+<span aria-current="page">Payment details</span>
+{% endblock %}
+{% block workspace %}
+<section class="page-intro">
+  <div><h1>Fine payment</h1>
+    <p>{{ fine.application.sheet.student_year.student.name }} · {{ fine.application.sheet.student_year.student.registration_number }}</p>
+  </div>
+</section>
+<section class="panel">
+  <h2>Fine details</h2>
+  {{ fine_summary(fine) }}
+  <p><a href="{{ url_for('workspace.application_detail', application_id=fine.application_id) if student_view else url_for('workspace.review_detail', stage=fine.stage, application_id=fine.application_id) }}">Back to application</a></p>
+</section>
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+{% if student_view and fine.status == 'outstanding' %}
+<section class="panel">
+  <h2>Record payment</h2>
+  <p class="empty">Record an offline payment for faculty verification.</p>
+  <form class="decision-form" method="post">
+    {{ csrf_field(csrf) }}
+    <label>Payment method<select class="form-select" name="method" required>
+      <option value="">Select a method</option>
+      {% for code, label in payment_methods.items() %}
+      <option value="{{ code }}"{% if request.form.get('method') == code %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select></label>
+    <label>Payment reference or receipt number (required for bank transfers)
+      <input class="form-control" name="reference" maxlength="120" value="{{ request.form.get('reference','') }}">
+    </label>
+    <label>Payment date<input class="form-control" type="date" name="payment_date" value="{{ request.form.get('payment_date','') }}" required></label>
+    <label>Remarks (optional)<textarea class="form-control" name="remarks" maxlength="1000" rows="3">{{ request.form.get('remarks','') }}</textarea></label>
+    <button class="button primary">Record payment</button>
+  </form>
+</section>
+{% elif not student_view and fine.status == 'pending_verification' %}
+<section class="panel">
+  <h2>Payment verification</h2>
+  <p class="empty">Verification clears the fine hold. Review the application separately to approve or reject it.</p>
+  <div class="review-actions">
+  {% for choice in ('verified', 'rejected') %}
+    {% set selected = error and request.form.get('decision') == choice %}
+    <details class="disclosure"{% if selected %} open{% endif %}>
+      <summary>{{ 'Verify payment' if choice == 'verified' else 'Reject payment evidence' }}</summary>
+      <form class="decision-form" method="post">
+        {{ csrf_field(csrf) }}
+        <input type="hidden" name="decision" value="{{ choice }}">
+        <input type="hidden" name="declaration_id" value="{{ fine.latest_declaration.id }}">
+        <label>{{ 'Rejection reason' if choice == 'rejected' else 'Remarks (optional)' }}
+          <textarea class="form-control" name="reason" maxlength="1000" rows="3"{% if choice == 'rejected' %} required{% endif %}>{{ request.form.get('reason','') if selected else '' }}</textarea>
+        </label>
+        <button class="button {{ 'danger' if choice == 'rejected' else 'primary' }}">Confirm {{ 'verification' if choice == 'verified' else 'rejection' }}</button>
+      </form>
+    </details>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+<section class="panel">
+  <h2>Payment history</h2>
+  {% for entry in fine.declarations|reverse %}
+    <div class="fine-summary">
+      <h3>{{ payment_methods[entry.method] }} · {{ entry.payment_date.strftime('%d %b %Y') }}</h3>
+      {% if entry.reference %}<p>Reference {{ entry.reference }}</p>{% endif %}
+      {% if entry.remarks %}<p class="submitted-description">{{ entry.remarks }}</p>{% endif %}
+      <p>Recorded {{ display_ist(entry.recorded_at, seconds=true) }}</p>
+      {% if entry.verification %}
+        <p><strong>{{ entry.verification.decision|capitalize }}</strong>
+          · {{ entry.verification.reviewer.name }} · {{ display_ist(entry.verification.decided_at, seconds=true) }}</p>
+        {% if entry.verification.reason %}<p class="submitted-description">{{ entry.verification.reason }}</p>{% endif %}
+      {% else %}<p>Awaiting verification</p>{% endif %}
+    </div>
+  {% else %}<p class="empty">No payment declarations recorded.</p>{% endfor %}
+</section>
+{% endblock %}

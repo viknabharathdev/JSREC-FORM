@@ -1,5 +1,5 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import approval_timeline, application_rows, csrf_field with context %}
+{% from "workspace/components.html" import approval_timeline, application_rows, csrf_field, fine_summary with context %}
 {% block page_title %}{{ review_stages[stage] }} review{% endblock %}
 {% block crumbs %}<a href="{{ url_for('workspace.review_inbox', stage=stage) }}">Approval inbox</a>
 <span aria-current="page">Application #{{ application.id }}</span>{% endblock %}
@@ -12,8 +12,9 @@
 <section class="panel">
   <h2>Record your decision</h2>
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  {% if held %}<p class="notice warning">Approval is on hold until payment is verified.</p>{% endif %}
   <div class="review-actions">
-    {% for action in ('approve', 'reject') %}
+    {% for action in (('reject',) if held else ('approve', 'reject')) %}
     {% set selected = error and request.form.get('decision') == action %}
     <details class="disclosure"{% if selected %} open{% endif %}>
       <summary>{{ action|capitalize }}</summary>
@@ -28,6 +29,41 @@
     </details>
     {% endfor %}
   </div>
+</section>
+{% endif %}
+{% if (not blocker and stage != 'hod') or application.fines %}
+<section class="panel">
+  <h2>Fines and payments</h2>
+  {% for fine in application.fines %}
+    {{ fine_summary(fine) }}
+    {% if fine.stage == stage %}
+      <a href="{{ url_for('workspace.reviewer_payment', stage=stage, fine_id=fine.id) }}" class="button secondary">Payment history</a>
+    {% elif stage == 'hod' and fine.declarations %}
+      <ul class="fine-verification-history">
+      {% for declaration in fine.declarations %}
+        <li>Recorded {{ display_ist(declaration.recorded_at, seconds=true) }}.
+          {% if declaration.verification %}
+            {{ declaration.verification.decision|capitalize }} by {{ declaration.verification.reviewer.name }} ·
+            {{ display_ist(declaration.verification.decided_at, seconds=true) }}
+          {% else %}Awaiting verification{% endif %}
+        </li>
+      {% endfor %}
+      </ul>
+    {% endif %}
+  {% endfor %}
+  {% if not blocker and stage != 'hod' and not assigned_fine %}
+    <details class="disclosure"{% if fine_error %} open{% endif %}>
+      <summary>Assign fine</summary>
+      {% if fine_error %}<p class="notice danger" role="alert">{{ fine_error }}</p>{% endif %}
+      <p>{{ review_stages[stage] }} informed: {{ 'Yes' if (application.mentor_informed if stage == 'mentor' else application.advisor_informed) else 'No' }}</p>
+      <form class="decision-form" action="{{ url_for('workspace.create_fine', stage=stage, application_id=application.id) }}" method="post">
+        {{ csrf_field(csrf) }}
+        <label>Fine amount (₹)<input class="form-control" name="amount" inputmode="decimal" maxlength="11" value="{{ request.form.get('amount', '') if fine_error else '' }}" required></label>
+        <label>Fine reason<textarea class="form-control" name="reason" maxlength="1000" rows="3" required>{{ request.form.get('reason', '') if fine_error else '' }}</textarea></label>
+        <button class="button primary">Confirm fine</button>
+      </form>
+    </details>
+  {% endif %}
 </section>
 {% endif %}
 {% include "workspace/application_details.html" %}

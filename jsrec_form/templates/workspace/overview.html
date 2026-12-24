@@ -17,14 +17,16 @@
 </div>
 {% else %}
 <div class="metrics">
-  {% if g.identity.mentor or mentor_count %}
+  {% if g.identity.mentor or mentor_count or payment_counts.mentor %}
   <section class="panel metric"><h2>Pending mentor approvals</h2><strong>{{ mentor_count }}</strong>
-    <a href="{{ url_for('workspace.review_inbox', stage='mentor') }}">Open mentor inbox</a>
+    <p><a href="{{ url_for('workspace.review_inbox', stage='mentor') }}">Open mentor inbox</a></p>
+    <p><a href="{{ url_for('workspace.payment_inbox', stage='mentor') }}">Mentor payment verification ({{ payment_counts.mentor }})</a></p>
   </section>
   {% endif %}
-  {% if g.identity.advisor_department or advisor_counts %}
+  {% if g.identity.advisor_department or advisor_counts or payment_counts.advisor %}
   <section class="panel metric"><h2>Pending class advisor approvals</h2><strong>{{ advisor_counts.values()|sum }}</strong>
-    <a href="{{ url_for('workspace.review_inbox', stage='advisor') }}">Open class advisor inbox</a>
+    <p><a href="{{ url_for('workspace.review_inbox', stage='advisor') }}">Open class advisor inbox</a></p>
+    <p><a href="{{ url_for('workspace.payment_inbox', stage='advisor') }}">Class advisor payment verification ({{ payment_counts.advisor }})</a></p>
   </section>
   {% endif %}
 </div>

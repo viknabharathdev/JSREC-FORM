@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 
 from .extensions import db
+from .fines import unresolved_fine
 from .models import Application, ApprovalDecision, ClassFolder, Department, DepartmentHod
 
 
@@ -65,6 +66,8 @@ def record_decision(application, stage, reviewer, choice, remarks):
         raise DecisionConflict(blocker)
     if choice not in ("approve", "reject"):
         raise InvalidDecision("Choose Approve or Reject.")
+    if choice == "approve" and unresolved_fine(application, stage):
+        raise DecisionConflict("Resolve the fine and verify payment before approving.")
     remarks = remarks.strip()
     if len(remarks) > 1000:
         raise InvalidDecision("Use at most 1,000 characters for remarks.")

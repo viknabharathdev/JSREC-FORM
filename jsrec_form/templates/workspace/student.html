@@ -1,5 +1,5 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import sheets with context %}
+{% from "workspace/components.html" import sheets, fine_summary with context %}
 {% block styles %}
   {{ super() }}
   <script defer src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"
@@ -47,6 +47,19 @@
         <div><dt>{{ label }}</dt><dd>{{ counts[key] }}</dd></div>
       {% endfor %}
     </dl>
+  </section>
+  <section class="panel wide" id="fines">
+    <h2>Fines and payments</h2>
+    <dl class="profile-grid">
+      <div><dt>Outstanding fines</dt><dd>₹{{ "{:,.2f}".format(outstanding) }}</dd></div>
+      <div><dt>Verified paid</dt><dd>₹{{ "{:,.2f}".format(paid) }}</dd></div>
+    </dl>
+    {% for fine in fines %}
+    {{ fine_summary(fine) }}
+    <a href="{{ url_for('workspace.student_fine', fine_id=fine.id) }}" class="button secondary">
+      {{ 'Record payment' if fine.status == 'outstanding' else 'Payment details' }}
+    </a>
+    {% else %}<p class="empty">No fines have been assigned.</p>{% endfor %}
   </section>
   <section class="panel wide">
     <h2>Recent applications</h2>

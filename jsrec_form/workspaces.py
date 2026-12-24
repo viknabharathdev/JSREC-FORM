@@ -1,3 +1,4 @@
+from decimal import Decimal
 from datetime import date, datetime, timezone
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
@@ -11,9 +12,10 @@ from .approvals import (
 )
 from .demo import IDENTITIES, load_identity
 from .extensions import begin_write, db
+from .fines import FineConflict, FineError, assign_fine, record_payment, stage_fine, unresolved_fine, verify_payment
 from .models import (
-    AcademicYear, Application, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, Faculty,
-    MentorAssignment, MentorGroup, Section, SemesterSheet, Student, StudentAcademicYear, YearLevel,
+    AcademicYear, Application, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, Faculty, Fine,
+    MentorAssignment, MentorGroup, PaymentDeclaration, Section, SemesterSheet, Student, StudentAcademicYear, YearLevel,
 )
 
 
@@ -27,6 +29,7 @@ def ui_context():
         "identities": IDENTITIES, "csrf": session["demo_csrf"],
         "application_kinds": Application.KINDS, "application_stages": Application.STAGES,
         "display_ist": display_ist, "review_stages": STAGE_LABELS,
+        "payment_methods": PaymentDeclaration.METHODS,
     }
 
 
@@ -169,13 +172,16 @@ def render_student(error=None, dialog=None):
                    for status in ("approved", "rejected")})
     counts["pending"] = sum(app.status.startswith("pending_") for app in history)
     counts["total"] = len(history)
+    fines = [fine for application in history for fine in application.fines]
+    paid = sum((fine.amount for fine in fines if fine.status == "verified"), Decimal("0"))
+    outstanding = sum((fine.amount for fine in fines if fine.status != "verified"), Decimal("0"))
     used = len(sheet.applications) if sheet else 0
     available = bool(sheet and context["mentor"] and context["advisor"] and context["enrollment"]
                      and not context["enrollment"].class_folder.archived_at)
     return render_template(
         "workspace/student.html", **context, error=error, open_dialog=dialog,
         available=available, remaining=max(0, allowance - used), used=used, allowance=allowance,
-        counts=counts, recent=history[:5],
+        counts=counts, recent=history[:5], fines=fines, paid=paid, outstanding=outstanding,
     ), 422 if error else 200
 
 
@@ -248,6 +254,9 @@ def faculty():
         "workspace/overview.html", folders=[(f, enrollment_count(folder_roster(f))) for f in folders],
         groups=[(m, enrollment_count(group_roster(m))) for m in groups], filters=filter_choices(),
         advisor_counts=advisor_counts, mentor_count=mentor_count,
+        payment_counts={stage: enrollment_count(
+            reviewer_fines(stage, reviewer.id).where(Fine.status == "pending_verification")
+        ) for stage in ("mentor", "advisor")},
     )
 
 
@@ -511,14 +520,15 @@ def review_inbox(stage):
     return render_template("workspace/review_inbox.html", applications=applications, stage=stage)
 
 
-def render_review(application, stage, query, error=None):
+def render_review(application, stage, query, error=None, fine_error=None):
     visible_rows = db.session.scalars(
         can_view_review(query, stage).where(Application.sheet_id == application.sheet_id)
         .order_by(Application.submitted_at, Application.id)
     ).all()
     return render_template(
         "workspace/review.html", application=application, stage=stage, visible_rows=visible_rows,
-        blocker=review_block(application, stage), error=error,
+        blocker=review_block(application, stage), error=error, fine_error=fine_error,
+        assigned_fine=stage_fine(application, stage), held=unresolved_fine(application, stage),
     )
 
 
@@ -550,3 +560,102 @@ def decide_application(stage, application_id):
         db.session.rollback()
         abort(409, description="The decision conflicts with an existing review record.")
     return result("workspace.review_detail", "Decision recorded.", stage=stage, application_id=application_id)
+
+
+@workspace.post("/reviews/<stage>/<int:application_id>/fine")
+def create_fine(stage, application_id):
+    if stage not in ("mentor", "advisor"):
+        abort(404)
+    begin_write()
+    reviewer = stage_reviewer(stage)
+    query = review_scope(stage, reviewer.id)
+    application = db.first_or_404(query.where(Application.id == application_id).with_for_update())
+    blocker = review_block(application, stage)
+    if blocker:
+        abort(409, description=blocker)
+    try:
+        assign_fine(application, stage, reviewer, request.form.get("amount", ""),
+                    request.form.get("reason", ""), current_app.config["FINE_MAX_AMOUNT"])
+        db.session.commit()
+    except (FineConflict, IntegrityError):
+        db.session.rollback()
+        abort(409, description="A fine already exists for this approval stage.")
+    except FineError as error:
+        db.session.rollback()
+        return render_review(application, stage, query, fine_error=str(error)), 422
+    return result("workspace.review_detail", "Fine assigned. Approval is on hold.",
+                  stage=stage, application_id=application_id)
+
+
+def reviewer_fines(stage, reviewer_id):
+    return select(Fine).where(Fine.stage == stage, Fine.reviewer_id == reviewer_id)
+
+
+@workspace.get("/payments/<stage>")
+def payment_inbox(stage):
+    if stage not in ("mentor", "advisor"):
+        abort(404)
+    reviewer = stage_reviewer(stage)
+    fines = db.session.scalars(reviewer_fines(stage, reviewer.id).where(
+        Fine.status == "pending_verification"
+    ).order_by(Fine.assigned_at, Fine.id)).all()
+    return render_template("workspace/payment_inbox.html", fines=fines, stage=stage)
+
+
+def scoped_fine(query, fine_id):
+    query = query.where(Fine.id == fine_id)
+    if request.method == "POST":
+        # All changes including approval take this parent lock first.
+        application_id = db.first_or_404(query.with_only_columns(Fine.application_id))
+        db.session.execute(select(Application.id).where(
+            Application.id == application_id
+        ).with_for_update()).scalar_one()
+    return db.first_or_404(query)
+
+
+@workspace.route("/student/fines/<int:fine_id>", methods=["GET", "POST"])
+def student_fine(fine_id):
+    require("student")
+    if request.method == "POST":
+        begin_write()
+    fine = scoped_fine(
+        select(Fine).join(Fine.application).join(Application.sheet)
+        .join(Student, Student.id == SemesterSheet.student_id)
+        .where(Student.registration_number == g.identity.code), fine_id,
+    )
+    if request.method == "GET":
+        return render_template("workspace/payment.html", fine=fine, student_view=True)
+    try:
+        record_payment(fine, request.form.get("method", ""), request.form.get("reference", ""),
+                       request.form.get("payment_date", ""), request.form.get("remarks", ""))
+        db.session.commit()
+    except (FineConflict, IntegrityError):
+        db.session.rollback()
+        abort(409, description="This fine is already paid or awaiting verification.")
+    except FineError as error:
+        db.session.rollback()
+        return render_template("workspace/payment.html", fine=fine, student_view=True, error=str(error)), 422
+    return result("workspace.student_fine", "Payment recorded. Awaiting verification.", fine_id=fine_id)
+
+
+@workspace.route("/payments/<stage>/<int:fine_id>", methods=["GET", "POST"])
+def reviewer_payment(stage, fine_id):
+    if stage not in ("mentor", "advisor"):
+        abort(404)
+    if request.method == "POST":
+        begin_write()
+    reviewer = stage_reviewer(stage)
+    fine = scoped_fine(reviewer_fines(stage, reviewer.id), fine_id)
+    if request.method == "GET":
+        return render_template("workspace/payment.html", fine=fine)
+    try:
+        verify_payment(fine, request.form.get("declaration_id", type=int), reviewer,
+                       request.form.get("decision", ""), request.form.get("reason", ""))
+        db.session.commit()
+    except (FineConflict, IntegrityError):
+        db.session.rollback()
+        abort(409, description="This payment declaration is no longer awaiting verification.")
+    except FineError as error:
+        db.session.rollback()
+        return render_template("workspace/payment.html", fine=fine, error=str(error)), 422
+    return result("workspace.reviewer_payment", "Payment decision recorded.", stage=stage, fine_id=fine_id)

@@ -1,0 +1,15 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import fine_summary with context %}
+{% block page_title %}{{ review_stages[stage] }} payment verification{% endblock %}
+{% block crumbs %}<span aria-current="page">Payment verification</span>{% endblock %}
+{% block workspace %}
+<section class="page-intro">
+  <div><h1>{{ review_stages[stage] }} payment verification</h1><p>{{ fines|length }} awaiting verification</p></div>
+</section>
+<section class="panel">
+  {% for fine in fines %}
+    {{ fine_summary(fine) }}
+    <a class="button secondary" href="{{ url_for('workspace.reviewer_payment', stage=stage, fine_id=fine.id) }}">Review payment for {{ fine.application.sheet.student_year.student.name }} · {{ application_kinds[fine.application.kind] }} #{{ fine.application_id }}</a>
+  {% else %}<p class="empty">No payments are awaiting your verification.</p>{% endfor %}
+</section>
+{% endblock %}

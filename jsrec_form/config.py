@@ -1,4 +1,7 @@
 import os
+from decimal import Decimal
+
+from .fines import MONEY
 
 from sqlalchemy import URL
 
@@ -11,6 +14,10 @@ def load_config():
     allowance = int(os.getenv("JSREC_SEMESTER_ALLOWANCE", "6"))
     if allowance < 0:
         raise ValueError("JSREC_SEMESTER_ALLOWANCE must be nonnegative.")
+
+    fine_limit = os.getenv("JSREC_FINE_MAX_AMOUNT", "99999999.99")
+    if not MONEY.fullmatch(fine_limit) or Decimal(fine_limit) <= 0:
+        raise ValueError("JSREC_FINE_MAX_AMOUNT must be positive with up to two decimal places.")
 
     testing = environment == "testing"
     demo = os.getenv("JSREC_DEMO") == "1"
@@ -34,6 +41,7 @@ def load_config():
         "ENVIRONMENT": environment,
         "DEMO_ENABLED": demo,
         "SEMESTER_ALLOWANCE": allowance,
+        "FINE_MAX_AMOUNT": Decimal(fine_limit),
         "SECRET_KEY": os.getenv("SECRET_KEY") or None,
         "SQLALCHEMY_DATABASE_URI": database_url,
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,

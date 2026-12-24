@@ -99,3 +99,27 @@
   </div>
 {% else %}<p class="empty">No applications are awaiting your decision.</p>{% endif %}
 {% endmacro %}
+
+{% macro fine_summary(fine) %}
+{% set evidence = fine.latest_declaration %}
+<div class="fine-summary">
+  <div class="data-row">
+    <strong>{{ application_kinds[fine.application.kind] }} #{{ fine.application_id }} · {{ review_stages[fine.stage] }} fine</strong>
+    <strong>₹{{ "{:,.2f}".format(fine.amount) }}</strong>
+  </div>
+  <p>Assigned by {{ fine.reviewer.name }} · {{ display_ist(fine.assigned_at, seconds=true) }}</p>
+  <p class="submitted-description">{{ fine.reason }}</p>
+  <p>
+    {% if fine.status == 'verified' %}
+      <span class="badge-status positive">Payment verified</span>
+      · {{ evidence.verification.reviewer.name }} · {{ display_ist(evidence.verification.decided_at, seconds=true) }}
+    {% elif fine.status == 'pending_verification' %}
+      <span class="badge-status">Payment recorded · Verification pending</span>
+    {% elif evidence and evidence.verification %}
+      <span class="badge-status danger">Payment evidence rejected</span> · Outstanding
+    {% else %}
+      <span class="badge-status">Outstanding · No payment recorded</span>
+    {% endif %}
+  </p>
+</div>
+{% endmacro %}

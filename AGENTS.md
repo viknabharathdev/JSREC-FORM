@@ -16,7 +16,7 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 - Maintain one continuously updated sheet per student per semester. Each Leave or OD application has its own row with application details, three faculty signature representations, and their approval dates. Use one final semester PDF.
 - Provide a student dashboard with Leave and OD application popups, auto-populated student details, from and to dates, reason or description, mentor and class advisor informed indicators, application and fine statuses, and semester sheet preview. OD has one description field. Keep application fields minimal.
 - Make the allowance configurable and default to six entries until the original semester template and college policy are confirmed.
-- Use the original college PDF, when supplied, for final wording, layout, field positions, rows, and signature placements. Defer final layout until the original arrives. Populate approved application details and signatures in the corresponding rows. Show pending and rejected records accurately and include only signatures from actual authorized approvals.
+- Use `references/official-semester-template.pdf` for CP-008. Keep one document with the original two pages, Leave Details and On-Duty Details, and six rows on each. Preserve the college header and crest, department and academic year, register number, student name, year/section/semester, serial number, dates, reason or description, and three reviewer signature columns. Place actual authorized electronic signatures and approval dates in the corresponding cells. The six rows per type do not establish the allowance policy. The reference belongs outside the public static directory.
 - Disable student PDF downloads by default. Enforce ownership and permission in Flask. Class advisors alone can enable or disable downloads for individuals or their entire assigned class. Mentors and HODs cannot grant downloads. Students download their own sheet, print it, and submit it physically to the advisor. Add bulk advisor export only if requested later.
 
 ## Roles, assignments, and approvals
@@ -37,11 +37,13 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 
 ## Fines and signatures
 
-- Mentors and class advisors can independently reject requests and assign applicable authorized fines. After rejection with a recorded reason, the reviewing faculty member assigns the fine, the student records payment details, and faculty manually verifies payment. Faculty then reconsiders and explicitly approves when appropriate. Payment never approves a request automatically.
+- Ordinary rejection is terminal. The assigned mentor and advisor can each assign a separate fine at their active stage. A fine holds approval until its issuing reviewer manually verifies payment. Preserve rejected declarations and accept corrected submissions as new records. Verification clears the hold, and the reviewer then makes a separate approval or rejection decision.
 - Make fine amounts configurable. Use synthetic random amounts only for testing. Use manual payment verification without a gateway.
 - On authorized Approve & Sign, record the approval, attach the approving faculty member's stored signature representation to the proper role on the row, and capture the actual approval timestamp. Display approval dates in Indian Standard Time. Preserve the signature version and timestamp permanently, including when regenerating a PDF.
 - Keep signatures private. Use placeholders until secure authentication is available. Attach a signature only when its approval is recorded.
 
 ## Interface
+
+Use the original college banner from `jsrec_form/static/images/college-header.png` and its lossless `college-header.webp` in the shared Jinja2 header above navigation on every dashboard and future authentication page. Keep the original logos, colors, and proportions, with responsive sizing on white and no cropping or stretching.
 
 Use responsive Jinja2 and Bootstrap 5 with a clean Bento-style academic dashboard, consistent sidebar navigation, reusable components, accessible contrast and controls, straightforward approval and rejection actions, and status badges. Keep JavaScript and visual clutter minimal. Omit unnecessary landing pages, decorative animations, and filler content.

@@ -8,17 +8,17 @@
           rel="stylesheet"
           integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
           crossorigin="anonymous">
+    <link rel="stylesheet" href="{{ url_for('static', filename='branding.css') }}">
     {% block styles %}{% endblock %}
   </head>
   <body class="bg-body-tertiary">
-    {% block body %}
-    <header class="bg-white border-bottom">
-      <div class="container py-3">
-        <a class="fw-semibold text-body text-decoration-none" href="{{ url_for('pages.home') }}">
-          Jai Shriram Engineering College
-        </a>
-      </div>
+    <header class="college-banner">
+      <a href="{{ url_for('pages.home') }}">
+        <img src="{{ url_for('static', filename='images/college-header.webp') }}" width="922" height="123"
+             alt="Jai Shriram Engineering College (Autonomous), NBA and NAAC accredited">
+      </a>
     </header>
+    {% block body %}
     <main class="container py-5" id="main-content">
       {% block content %}{% endblock %}
     </main>
