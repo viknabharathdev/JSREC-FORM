@@ -71,7 +71,8 @@ def _shaped_runs(value, size):
             ord(char) in mapping or char in "\u200c\u200d" for char in cluster
         )), None)
         if font is None:
-            raise SemesterDocumentError("The semester contains characters unsupported by the embedded PDF fonts.")
+            points = ", ".join(f"U+{ord(char):04X}" for char in cluster)
+            raise SemesterDocumentError(f"The semester contains characters unsupported by the embedded PDF fonts ({points}).")
         if runs and runs[-1][0] == font:
             runs[-1][1].append(cluster)
         else:
@@ -93,6 +94,8 @@ def _width(value, size):
 
 
 def _wrap(value, width, size):
+    if any(unicodedata.category(char) in ("Cc", "Cf") and char not in "\n\r\t\u200c\u200d" for char in value):
+        raise SemesterDocumentError("The semester contains unsupported control characters.")
     lines = []
     for paragraph in value.splitlines():
         line = ""
@@ -193,7 +196,7 @@ class Overflow:
 
 def _print_field(canvas, overflow, title, value, x, top, width, *,
                  size=10.5, max_lines=2, centered=False, prefer_template=False):
-    if prefer_template:
+    if prefer_template and value.isprintable():
         try:
             value.encode("cp1252")
         except UnicodeEncodeError:
@@ -236,17 +239,18 @@ def _academic_fields(canvas, details, layout, overflow):
 
 
 def _signature(canvas, approval, bounds, top, bottom):
-    if approval is None or approval.image is None:
+    if approval is None:
         return
     left, right = bounds
-    image = ImageReader(BytesIO(approval.image))
-    width, height = image.getSize()
-    box_height = bottom - top - 17
-    scale = min((right-left-8)/width, box_height/height)
-    width, height = width * scale, height * scale
     middle = (left + right) / 2
-    y = PAGE_SIZE[1] - (top + 4 + (box_height + height) / 2)
-    canvas.drawImage(image, middle-width/2, y, width, height, mask="auto")
+    if approval.image is not None:
+        image = ImageReader(BytesIO(approval.image))
+        width, height = image.getSize()
+        box_height = bottom - top - 17
+        scale = min((right-left-8)/width, box_height/height)
+        width, height = width * scale, height * scale
+        y = PAGE_SIZE[1] - (top + 4 + (box_height + height) / 2)
+        canvas.drawImage(image, middle-width/2, y, width, height, mask="auto")
     _fixed(canvas, approval.day.strftime("%d/%m/%Y"), middle, bottom-4, 8, centered=True)
 
 

@@ -8,6 +8,7 @@
   <div><h1>{{ item.name }}</h1>
   <p>{{ item.academic_year.name }}{% if folder %} · {{ folder.department.code }} · {{ folder.year_level.name }} · {{ folder.section.name }}{% endif %}</p></div>
   {% if group and editable %}<a class="button primary" href="{{ url_for('workspace.group_detail', group_id=group.id, pick=1) }}">Select students</a>{% endif %}
+  {% if folder and g.identity.workspace == 'faculty' %}<a class="button secondary" href="{{ url_for('workspace.pdf_permissions', folder_id=folder.id) }}">PDF download permissions</a>{% endif %}
   {% if folder and folder.archived_at %}<span class="badge-status">Archived</span>{% endif %}
 </section>
 {% if folder and g.identity.workspace == 'faculty' and not folder.archived_at %}

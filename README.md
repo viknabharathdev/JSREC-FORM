@@ -62,7 +62,7 @@ $env:JSREC_DEMO = "1"
 
 Use `py -3.11` to create the environment if that is the installed interpreter. The bundled `tzdata` dependency provides `Asia/Kolkata` on systems without an IANA timezone database.
 
-Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. Dashboards show semester sheets and PDF permission status from the database. The student can submit Leave and OD entries on the active semester sheet when a mentor and class advisor are assigned. `JSREC_SEMESTER_ALLOWANCE` defaults to six combined entries per semester. Each application uses one entry regardless of duration. Requests start at Pending Mentor Approval. Use the mentor, class advisor, and HOD inboxes to review them in order. Students can follow each decision and its remarks in the application timeline. Authorized synthetic semester previews are available now. Final download controls remain scheduled for CP-009.
+Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. The student can submit Leave and OD entries on the active semester sheet when a mentor and class advisor are assigned. `JSREC_SEMESTER_ALLOWANCE` defaults to six combined entries per semester. Each application uses one entry regardless of duration. Requests start at Pending Mentor Approval. Use the mentor, class advisor, and HOD inboxes to review them in order. Students can follow each decision and its remarks in the application timeline.
 
 Approvals stay with the reviewers recorded for the application. CP-004 applications keep their saved mentor and advisor. Migration 0004 recovers their class when enrollment history identifies it unambiguously. If an application reaches HOD review without a saved HOD, the currently configured HOD for the saved class's department must confirm the assignment in **Resolve unassigned reviews** and enter a reason. Applications without a known class or a configured HOD remain blocked. Migration 0009 preserves the assignment and reason in append-only history and blocks downgrade once a resolution exists. Decision times are stored in UTC and shown in IST. Migration 0004 requires permission to create database triggers, and downgrade is blocked after any approval decision is recorded.
 
@@ -84,9 +84,11 @@ These are electronic signature image representations for synthetic demo identiti
 
 ## Official semester PDF
 
-Open the semester record and choose **Open non-final PDF preview**. The inline PDF uses the two original college pages and marks every page as a synthetic preview. It is available to the record owner and authorized faculty in demo mode. A HOD can open a complete sheet only when its academic record and applications are within that department. Final downloads remain disabled in CP-008.
+Open the semester record and choose **Open non-final PDF preview**. The inline PDF uses the two original college pages and marks every page as a preview. A HOD can open a complete sheet only when its academic record and applications are within that department.
 
-The generation service overlays the original vector PDF in memory. It derives the student information from the latest class enrollment overlapping the semester and preserves saved approval dates and signature versions. A missing or changed signature file stops generation with an error. Pending and rejected requests are labeled. Legacy unsigned decisions carry no signature image or printed signature date.
+Class advisors open **PDF download permissions** from an assigned class folder. Select a semester, review warnings about unfinished applications, unresolved fines, and missing signatures, then confirm a change for selected students or the entire class. A student can download their own sheet only when the advisor has enabled that semester. Print the sheet and submit it in person to the class advisor. Revocation blocks subsequent requests. Migration 0010 records permission changes and downloads in append-only history and blocks downgrade when that history exists.
+
+The generation service overlays the original vector PDF in memory. It derives the student information from the latest class enrollment overlapping the semester and preserves saved approval dates and signature versions. A missing or changed signature file stops generation with an error. Pending and rejected requests are labeled. Legacy unsigned approvals show the saved IST date and an unsigned label.
 
 Migration 0007 adds optional cohort semester numbers keyed by semester and year level. A numeric or Roman-numbered semester label also supplies a number and odd/even designation. Named terms without a configured number retain their label. Set both `JSREC_LEAVE_ALLOWANCE` and `JSREC_OD_ALLOWANCE` to enable separate allowances. The default remains six combined entries. Entries beyond the six printed slots go on numbered continuation pages. Long values are printed in full on referenced appendix pages. Fonts are embedded for Latin, Greek, Cyrillic, Tamil, and Devanagari text. Unsupported characters produce a clear error.
 
@@ -113,7 +115,7 @@ Assignment dates use an inclusive start and an exclusive end. A null end represe
 | CP-008.1 | Student portal redesign and isolated demo sign-in | Implemented |
 | CP-008.2 | Faculty portal frontend redesign | Implemented |
 | CP-008.3 | HOD portal frontend redesign | Implemented |
-| CP-009 | Advisor-controlled student PDF downloads | Pending |
+| CP-009 | Advisor-controlled student PDF downloads | Implemented |
 | CP-010 | Authentication and role-based authorization | Pending |
 | CP-011 | Integration testing, security hardening, and final development verification | Pending |
 

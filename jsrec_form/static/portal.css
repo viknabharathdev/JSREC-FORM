@@ -193,3 +193,9 @@
   .staff-bento { grid-template-columns: minmax(0, 1fr); }
   .faculty-shell .roster th, .faculty-shell .roster td { padding-inline: 4px; }
 }
+
+.permission-choice { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.permission-choice input[type="checkbox"] { flex: 0 0 18px; width: 18px; height: 18px; }
+.permission-controls { min-width: 0; margin: 18px 0 0; padding: 16px; border: 1px solid var(--border); border-radius: 10px; }
+.permission-controls legend { width: auto; float: none; padding: 0 6px; font-size: 18px; font-weight: 700; }
+.permission-controls .permission-choice { margin: 14px 0; }

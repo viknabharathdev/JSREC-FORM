@@ -16,7 +16,8 @@ from .fines import FineConflict, FineError, assign_fine, record_payment, stage_f
 from .models import (
     AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department,
     DepartmentHod, Faculty, Fine, HodAssignmentResolution,
-    MentorAssignment, MentorGroup, PaymentDeclaration, Section, SemesterSheet, SignatureVersion, Student, StudentAcademicYear, YearLevel,
+    MentorAssignment, MentorGroup, PaymentDeclaration, Section, Semester, SemesterPdfEvent, SemesterSheet,
+    SignatureVersion, Student, StudentAcademicYear, YearLevel,
 )
 from .semester_documents import (
     SemesterDocumentError, academic_details, begin_document_read, ordered_applications,
@@ -556,6 +557,103 @@ def class_detail(folder_id):
                            and current_year(folder.academic_year))
 
 
+def class_semester_sheets(folder, semester, lock=False):
+    query = select(SemesterSheet).where(
+        SemesterSheet.semester_id == semester.id,
+        select(ClassEnrollment.id).where(
+            ClassEnrollment.class_folder_id == folder.id,
+            ClassEnrollment.student_id == SemesterSheet.student_id,
+            ClassEnrollment.academic_year_id == SemesterSheet.academic_year_id,
+            ClassEnrollment.starts_on < semester.ends_on,
+            or_(ClassEnrollment.ends_on.is_(None), ClassEnrollment.ends_on > semester.starts_on),
+        ).exists(),
+    ).order_by(SemesterSheet.id)
+    if lock:
+        query = query.with_for_update()
+    return [sheet for sheet in db.session.scalars(query) if semester_folder(sheet) == folder]
+
+
+def sheet_warnings(sheet):
+    warnings = []
+    if any(app.status.startswith("pending_") for app in sheet.applications):
+        warnings.append("Unfinished applications")
+    if any(fine.status != "verified" for app in sheet.applications for fine in app.fines):
+        warnings.append("Unresolved fines")
+    for app in sheet.applications:
+        stages = STAGE_LABELS if app.status == "approved" else [
+            decision.stage for decision in app.decisions if decision.decision == "approve"
+        ]
+        for stage in stages:
+            decision = app.decision_at(stage)
+            if decision is None or decision.signature_version_id is None:
+                return warnings + ["Missing signatures"]
+            try:
+                read_signature(decision.signature_version)
+            except SignatureError:
+                return warnings + ["Missing or unavailable signatures"]
+    return warnings
+
+
+@workspace.route("/classes/<int:folder_id>/pdf-permissions", methods=["GET", "POST"])
+def pdf_permissions(folder_id):
+    require("faculty")
+    changing = request.method == "POST"
+    if changing:
+        begin_write()
+    folder_query_for_advisor = folder_query().where(ClassFolder.id == folder_id)
+    folder = db.first_or_404(folder_query_for_advisor.with_for_update() if changing else folder_query_for_advisor)
+    terms = db.session.scalars(select(Semester).where(
+        Semester.academic_year_id == folder.academic_year_id
+    ).order_by(Semester.starts_on.desc(), Semester.id.desc())).all()
+    if changing or "semester" in request.args:
+        term_id = (request.form if changing else request.args).get("semester", type=int)
+        term = next((value for value in terms if value.id == term_id), None)
+        if term is None:
+            abort(404)
+    else:
+        today = datetime.now(COLLEGE_TIME).date()
+        term = next((value for value in terms if value.starts_on <= today), terms[-1] if terms else None)
+
+    sheets = class_semester_sheets(folder, term, lock=changing) if term else []
+    if changing:
+        form = request.form
+        action, scope = form.get("action"), form.get("scope")
+        if action not in ("enable", "disable") or scope not in ("selected", "class") or form.get("confirm") != "yes":
+            return result("workspace.pdf_permissions", "Choose and confirm a permission change.", "danger",
+                          folder_id=folder.id, semester=term.id)
+        selected_ids = set(form.getlist("sheet_id"))
+        scoped_sheets = {str(sheet.id): sheet for sheet in sheets}
+        if not selected_ids <= scoped_sheets.keys():
+            abort(404)
+        selected = sheets if scope == "class" else [sheet for sheet in sheets if str(sheet.id) in selected_ids]
+        if not selected:
+            return result("workspace.pdf_permissions", "Select at least one student with a semester sheet.", "danger",
+                          folder_id=folder.id, semester=term.id)
+        advisor = faculty_member()
+        enabled = action == "enable"
+        now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+        changed = 0
+        for sheet in selected:
+            if sheet.download_enabled == enabled:
+                continue
+            sheet.download_enabled = enabled
+            db.session.add(SemesterPdfEvent(
+                sheet_id=sheet.id, class_folder_id=folder.id, advisor_id=advisor.id, action=action, occurred_at=now,
+            ))
+            changed += 1
+        db.session.commit()
+        message = f"Download permission updated for {changed} semester records." if changed else "Permissions already match."
+        return result("workspace.pdf_permissions", message, folder_id=folder.id, semester=term.id)
+
+    entries = sorted(sheets, key=lambda sheet: (sheet.student_year.student.name.casefold(), sheet.id))
+    history = db.session.scalars(select(SemesterPdfEvent).where(
+        SemesterPdfEvent.sheet_id.in_([sheet.id for sheet in sheets]),
+        SemesterPdfEvent.class_folder_id == folder.id,
+    ).order_by(SemesterPdfEvent.id.desc())).all()
+    return render_template("workspace/pdf_permissions.html", folder=folder, terms=terms, term=term,
+                           entries=[(sheet, sheet_warnings(sheet)) for sheet in entries], history=history)
+
+
 @workspace.post("/classes/<int:folder_id>")
 def edit_folder(folder_id):
     require("faculty")
@@ -1016,6 +1114,40 @@ def semester_pdf_preview(sheet_id):
         "X-Content-Type-Options": "nosniff",
         "X-Robots-Tag": "noindex, nofollow",
     })
+
+
+@workspace.get("/semester-sheets/<int:sheet_id>/download")
+def download_semester_pdf(sheet_id):
+    require("student")
+    permitted = select(SemesterSheet).join(Student, Student.id == SemesterSheet.student_id).where(
+        SemesterSheet.id == sheet_id, SemesterSheet.download_enabled.is_(True),
+        Student.registration_number == g.identity.code,
+    )
+    headers = {
+        "Content-Disposition": f'attachment; filename="semester-{sheet_id}.pdf"',
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "X-Robots-Tag": "noindex, nofollow",
+    }
+    begin_document_read()
+    sheet = db.first_or_404(permitted)
+    if request.method == "HEAD":
+        return Response(mimetype="application/pdf", headers=headers)
+    try:
+        document = snapshot_semester(sheet)
+        db.session.rollback()
+        pdf = generate_semester_pdf(document, preview=False)
+    except SemesterDocumentError as error:
+        db.session.rollback()
+        return render_template("workspace/pdf_error.html", message=str(error)), 422
+
+    # Rendering can take time. Serialize the final permission check and audit with revocation.
+    begin_write()
+    db.first_or_404(permitted.with_for_update())
+    db.session.add(SemesterPdfEvent(sheet_id=sheet_id, action="download",
+                                  occurred_at=datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)))
+    db.session.commit()
+    return Response(pdf, mimetype="application/pdf", headers=headers)
 
 
 @workspace.get("/applications/<int:application_id>/signatures/<stage>")

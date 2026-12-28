@@ -72,7 +72,13 @@
         {% if can_preview_semester(sheet) %}
           <a class="button secondary" href="{{ url_for('workspace.semester_pdf_preview', sheet_id=sheet.id) }}">Open non-final PDF preview</a>
         {% endif %}
+        {% if g.identity.workspace == 'student' and sheet.download_enabled %}
+          <a class="button primary" href="{{ url_for('workspace.download_semester_pdf', sheet_id=sheet.id) }}">Download semester PDF</a>
+        {% endif %}
       </nav>
+      {% if g.identity.workspace == 'student' and sheet.download_enabled %}
+      <p>Print the downloaded sheet and submit it in person to your class advisor.</p>
+      {% endif %}
       {% if department_scope is none %}
         {{ application_rows(sheet.applications, link_applications, sheet.id) }}
       {% else %}

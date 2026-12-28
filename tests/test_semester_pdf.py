@@ -6,14 +6,15 @@ import pytest
 from flask_migrate import downgrade, upgrade
 from PIL import Image
 from pypdf import PdfReader
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import DBAPIError
 
 from demo_clients import login, restore_demo_accounts
 
 from jsrec_form.applications import COLLEGE_TIME
 from jsrec_form.config import load_config
 from jsrec_form.extensions import db
-from jsrec_form.models import Application, SemesterNumber, SemesterSheet, Student
+from jsrec_form.models import Application, Semester, SemesterNumber, SemesterPdfEvent, SemesterSheet, Student
 from jsrec_form.semester_documents import (
     AcademicDetails, SemesterDocument, SemesterDocumentError, semester_folder,
 )
@@ -83,7 +84,7 @@ def test_empty_official_sheet_keeps_both_vector_pages_and_dynamic_fields(build_a
 
 
 def test_signed_rows_use_saved_images_and_actual_ist_dates(seeded, monkeypatch):
-    app, client, leave_id, _ = seeded
+    app, client, leave_id, folder_id = seeded
     assert submit(client, "od", "Synthetic OD, conference").status_code == 303
     assert submit(client, "leave", "Synthetic rejected leave").status_code == 303
     with app.app_context():
@@ -124,6 +125,84 @@ def test_signed_rows_use_saved_images_and_actual_ist_dates(seeded, monkeypatch):
 
     rendered = {im.image.convert("RGBA").tobytes() for im in pdf.pages[0].images if im.image.size == (120, 35)}
     assert rendered == {pixels(image) for image in expected}
+
+    identifier = sheet_id(app)
+    with app.app_context():
+        semester_id = db.session.get(SemesterSheet, identifier).semester_id
+    switch(client, "faculty")
+    permissions = f"/workspace/classes/{folder_id}/pdf-permissions"
+    assert b"Unfinished applications" in client.get(permissions).data
+    assert post(client, permissions, semester=semester_id, sheet_id=identifier, action="enable",
+                scope="selected", confirm="yes").status_code == 303
+    switch(client, "student")
+    download = client.get(f"/workspace/semester-sheets/{identifier}/download")
+    assert download.status_code == 200
+    assert download.headers["Cache-Control"] == "private, no-store"
+    assert download.headers["Content-Disposition"] == f'attachment; filename="semester-{identifier}.pdf"'
+    final_pdf = PdfReader(BytesIO(download.data))
+    final_leave, final_od = (page.extract_text() for page in final_pdf.pages)
+    assert all("NON-FINAL" not in page for page in (final_leave, final_od))
+    assert final_leave.count("18/02/2027") == 4 and "Synthetic approval request" in final_leave
+    assert "REJECTED" in final_leave and "INCOMPLETE - Pending mentor approval" in final_od
+    final_rendered = {im.image.convert("RGBA").tobytes() for im in final_pdf.pages[0].images if im.image.size == (120, 35)}
+    assert final_rendered == rendered
+
+
+def test_advisor_pdf_permissions_are_scoped_audited_and_revocable(unsigned_seeded):
+    app, client, _, folder_id = unsigned_seeded
+    own, peer, other = [sheet_id(app, f"DEMO-{number}") for number in (101, 102, 103)]
+    with app.app_context():
+        sheet = db.session.get(SemesterSheet, own)
+        semester_id = sheet.semester_id
+        second = Semester(
+            academic_year_id=sheet.academic_year_id, name="Second term",
+            starts_on=sheet.semester.starts_on, ends_on=sheet.semester.ends_on,
+        )
+        db.session.add(second)
+        db.session.flush()
+        new_sheet = SemesterSheet(student_year=sheet.student_year, semester_id=second.id)
+        db.session.add(new_sheet)
+        db.session.commit()
+        second_sheet = new_sheet.id
+    manage = f"/workspace/classes/{folder_id}/pdf-permissions"
+    download = f"/workspace/semester-sheets/{own}/download"
+    options = dict(semester=semester_id, action="enable", scope="selected", confirm="yes")
+    assert client.get(download).status_code == 404
+    for role in ("student", "mentor", "hod"):
+        switch(client, role)
+        assert client.get(manage).status_code == 404
+        assert post(client, manage, sheet_id=own, **options).status_code == 404
+
+    switch(client, "faculty")
+    assert post(client, manage, sheet_id=[own, other], **options).status_code == 404
+    assert post(client, manage, sheet_id=[own, second_sheet], **options).status_code == 404
+    assert post(client, manage, sheet_id=[own, peer], **{**options, "confirm": ""}).status_code == 303
+    with app.app_context():
+        assert db.session.get(SemesterSheet, own).download_enabled is False
+    assert post(client, manage, sheet_id=[own, peer], **options).status_code == 303
+    assert b"Enabled by Sam Rivera" in client.get(f"{manage}?semester={semester_id}").data
+    assert client.get(download).status_code == 404
+    switch(client, "student")
+    assert b"Download semester PDF" in client.get("/workspace/student/semester").data
+    assert client.get(f"/workspace/semester-sheets/{peer}/download").status_code == 404
+    assert client.get(f"/workspace/semester-sheets/{second_sheet}/download").status_code == 404
+    assert client.head(download).status_code == 200
+    assert client.get(download).status_code == 200
+    switch(client, "faculty")
+    assert post(client, manage, **{**options, "action": "disable", "scope": "class"}).status_code == 303
+    assert b"Disabled by Sam Rivera" in client.get(f"{manage}?semester={semester_id}").data
+    switch(client, "student")
+    assert client.get(download).status_code == 404
+    with app.app_context():
+        history = db.session.scalars(select(SemesterPdfEvent)
+            .where(SemesterPdfEvent.sheet_id == own).order_by(SemesterPdfEvent.id)).all()
+        assert [event.action for event in history] == ["enable", "download", "disable"]
+        assert all(not db.session.get(SemesterSheet, sheet).download_enabled
+                   for sheet in (own, peer, other, second_sheet))
+        with pytest.raises(DBAPIError, match="history is append-only"):
+            db.session.execute(delete(SemesterPdfEvent))
+        db.session.rollback()
+    assert app.test_cli_runner().invoke(args=["db", "downgrade", "0009"]).exit_code != 0
 
 
 def test_separate_allowances_and_continuation_keep_all_rows(unsigned_seeded):
@@ -202,6 +281,8 @@ def test_legacy_approval_appears_unsigned_without_signature_image(unsigned_seede
         app_record = db.session.get(Application, identifier)
         decision = app_record.decision_at("mentor")
         assert decision.signature_version_id is None and decision.decided_at == app_record.submitted_at
+        date = decision.decided_at.replace(tzinfo=timezone.utc).astimezone(COLLEGE_TIME).strftime("%d/%m/%Y")
+        assert date in pdf.pages[0].extract_text()
 
 
 @pytest.mark.parametrize("corrupt", [False, True])
@@ -249,5 +330,5 @@ def test_scoped_preview_never_returns_final_bytes(unsigned_seeded):
 def test_unsupported_text_fails_explicitly():
     details = AcademicDetails("DEMO-001", "Unsupported 😀", "Engineering", "2034–35",
                               "Second year", "B", "Semester 3", "ODD")
-    with pytest.raises(SemesterDocumentError, match="unsupported by the embedded PDF fonts"):
+    with pytest.raises(SemesterDocumentError, match=r"unsupported by the embedded PDF fonts \(U\+1F600\)"):
         generate_semester_pdf(SemesterDocument(details, ()))

@@ -1,0 +1,60 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import csrf_field %}
+{% block page_title %}PDF download permissions{% endblock %}
+{% block crumbs %}
+<a href="{{ url_for('workspace.faculty_section', page='classes') }}">Class folders</a>
+<a href="{{ url_for('workspace.class_detail', folder_id=folder.id) }}">{{ folder.name }}</a>
+<span aria-current="page">PDF download permissions</span>
+{% endblock %}
+{% block workspace %}
+<section class="page-intro"><div><h1>PDF download permissions</h1><p>{{ folder.name }} · {{ folder.academic_year.name }}</p></div></section>
+<section class="panel">
+  <h2>Semester sheets</h2>
+  {% if terms %}
+  <form class="form-grid" method="get">
+    <label>Semester<select name="semester">
+      {% for value in terms %}<option value="{{ value.id }}"{% if value == term %} selected{% endif %}>{{ value.name }}</option>{% endfor %}
+    </select></label>
+    <button class="button secondary">Show semester</button>
+  </form>
+  {% endif %}
+  {% if entries %}
+  <form method="post">
+    {{ csrf_field(csrf) }}
+    <input type="hidden" name="semester" value="{{ term.id }}">
+    <div class="data-list">
+      {% for sheet, warnings in entries %}
+      {% set student = sheet.student_year.student %}
+      <div class="data-row staff-inbox-row">
+        <label class="permission-choice"><input type="checkbox" name="sheet_id" value="{{ sheet.id }}">
+          <span><strong>{{ student.name }}</strong><br>{{ student.registration_number }}</span>
+        </label>
+        <span class="badge-status{{ ' positive' if sheet.download_enabled }}">Download {{ 'enabled' if sheet.download_enabled else 'disabled' }}</span>
+        <span>{% if warnings %}{{ warnings|join(' · ') }}{% else %}No warnings{% endif %}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <fieldset class="permission-controls">
+      <legend>Change download permissions</legend>
+      <div class="form-grid">
+        <label>Apply to<select name="scope"><option value="selected">Selected students</option><option value="class">Entire class</option></select></label>
+        <label>Permission<select name="action" required><option value="">Choose a change</option><option value="enable">Enable downloads</option><option value="disable">Disable downloads</option></select></label>
+      </div>
+      <label class="permission-choice"><input type="checkbox" name="confirm" value="yes" required>
+        I confirm this change for the chosen students and semester.
+      </label>
+      <button class="button primary">Save permissions</button>
+    </fieldset>
+  </form>
+  {% else %}<p class="empty">No semester sheets to manage for this class and term.</p>{% endif %}
+</section>
+<section class="panel"><h2>Permission history</h2>
+  {% for event in history %}
+    <div class="data-row staff-inbox-row">
+      <div><strong>{{ event.sheet.student_year.student.name }}</strong><p>{{ event.sheet.student_year.student.registration_number }}</p></div>
+      <span>{{ 'Enabled' if event.action == 'enable' else 'Disabled' }} by {{ event.advisor.name }}</span>
+      <span>{{ display_ist(event.occurred_at, seconds=true) }}</span>
+    </div>
+  {% else %}<p class="empty">No permission changes for this class and term.</p>{% endfor %}
+</section>
+{% endblock %}

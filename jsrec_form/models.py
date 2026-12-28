@@ -251,6 +251,26 @@ class SemesterSheet(db.Model):
     )
 
 
+class SemesterPdfEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    sheet_id = db.Column(db.ForeignKey("semester_sheet.id"), nullable=False, index=True)
+    class_folder_id = db.Column(db.ForeignKey("class_folder.id"))
+    advisor_id = db.Column(db.ForeignKey("faculty.id"))
+    action = db.Column(db.String(12), nullable=False)
+    occurred_at = db.Column(db.DateTime, nullable=False)
+
+    sheet = db.relationship(SemesterSheet)
+    advisor = db.relationship(Faculty)
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "(action IN ('enable', 'disable') AND advisor_id IS NOT NULL AND class_folder_id IS NOT NULL) OR "
+            "(action = 'download' AND advisor_id IS NULL AND class_folder_id IS NULL)",
+            name="ck_semester_pdf_event_action",
+        ),
+    )
+
+
 class Application(db.Model):
     """One Leave or On-Duty row on a student's existing semester sheet."""
 
