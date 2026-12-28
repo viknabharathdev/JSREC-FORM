@@ -1,5 +1,4 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import inbox_entries with context %}
 {% block page_title %}{{ review_stages[stage] }} approval inbox{% endblock %}
 {% block crumbs %}<span aria-current="page">Approval inbox</span>{% endblock %}
 {% block workspace %}
@@ -7,8 +6,7 @@
   <div><h1>{{ review_stages[stage] }} approval inbox</h1><p>{{ applications|length }} {{ status|default("pending") }}</p></div>
 </section>
 <section class="panel">
-  {% if status is defined %}
-    <h2>Applications</h2>
+      <h2>Applications</h2>
     <form class="form-grid filters" method="get" aria-label="Filter applications">
       <label>Student name or register number<input type="search" name="q" value="{{ request.args.get('q','') }}" maxlength="160"></label>
       <label>Application type<select name="kind"><option value="">All types</option>
@@ -32,9 +30,5 @@
       {% endfor %}
     </div>
     {% else %}<p class="empty">No applications match these filters.</p>{% endif %}
-  {% else %}
-  <h2>Awaiting your decision</h2>
-  {{ inbox_entries(applications, stage) }}
-  {% endif %}
 </section>
 {% endblock %}

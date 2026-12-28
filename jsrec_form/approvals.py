@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from .extensions import db
 from .fines import unresolved_fine
-from .models import Application, ApprovalDecision, ClassFolder, Department, DepartmentHod
+from .models import Application, ApprovalDecision, ClassFolder, Department
 from .signatures import SignatureError, active_signature, read_signature
 
 
@@ -55,6 +55,12 @@ def review_block(application, stage):
         previous = application.decision_at(earlier)
         if previous is None or previous.decision != "approve":
             return "The previous reviewer must approve before this stage can begin."
+    if stage == "hod":
+        mentor = application.decision_at("mentor")
+        if mentor is None or mentor.decision != "approve":
+            return "The mentor must approve before the HOD can review."
+        if any(fine.status != "verified" for fine in application.fines):
+            return "Resolve all fines before the HOD can review."
     return None
 
 
@@ -88,13 +94,6 @@ def record_decision(application, stage, reviewer, choice, remarks, expected_sign
             raise InvalidDecision("The active image is unavailable. Replace it in Signature Settings.") from error
 
     resulting_status = APPROVED_NEXT[stage] if choice == "approve" else "rejected"
-    if resulting_status == "pending_hod" and application.hod_id is None and application.class_folder:
-        # CP-004 records have no HOD snapshot. Resolve this assignment once,
-        # when first routing to the department, and retain it from then on.
-        assignment = db.session.get(DepartmentHod, application.class_folder.department_id)
-        if assignment is not None:
-            application.hod_id = assignment.faculty_id
-
     entry = ApprovalDecision(
         application=application, stage=stage, reviewer=reviewer, decision=choice,
         signature_version_id=signature.id if signature else None,

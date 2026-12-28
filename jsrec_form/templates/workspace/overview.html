@@ -1,84 +1,98 @@
 {% extends "workspace/layout.html" %}
 {% from "workspace/components.html" import field_options, csrf_field, folder_card %}
-{% block page_title %}{{ 'Department dashboard' if department else 'Faculty workspace' }}{% endblock %}
-{% block crumbs %}<span aria-current="page">{{ 'Department dashboard' if department else 'Faculty workspace' }}</span>{% endblock %}
+{% set titles = {'dashboard':'Department dashboard','classes':'Class folders','students':'Student directory',
+  'faculty':'Faculty assignments','unassigned':'Unassigned HOD reviews','profile':'HOD profile'} %}
+{% block page_title %}{{ titles[page] }}{% endblock %}
+{% block crumbs %}<span aria-current="page">{{ titles[page] }}</span>{% endblock %}
 {% block workspace %}
-<section class="page-intro"><div>
-  <h1>{{ department.name if department else 'Faculty workspace' }}</h1>
-  <p>{{ department.code ~ ' department dashboard' if department else g.identity.name }}</p>
-</div></section>
-{% if department %}
-<div class="metrics">
-  <section class="panel metric"><h2>Class folders</h2><strong>{{ total_classes }}</strong></section>
-  <section class="panel metric"><h2>Enrolled students</h2><strong>{{ total_students }}</strong></section>
-  <section class="panel metric"><h2>Pending HOD approvals</h2><strong>{{ hod_count }}</strong>
-    <a href="{{ url_for('workspace.review_inbox', stage='hod') }}">Open HOD inbox</a>
-  </section>
-</div>
-{% else %}
-<div class="metrics">
-  {% if g.identity.mentor or mentor_count or payment_counts.mentor %}
-  <section class="panel metric"><h2>Pending mentor approvals</h2><strong>{{ mentor_count }}</strong>
-    <p><a href="{{ url_for('workspace.review_inbox', stage='mentor') }}">Open mentor inbox</a></p>
-    <p><a href="{{ url_for('workspace.payment_inbox', stage='mentor') }}">Mentor payment verification ({{ payment_counts.mentor }})</a></p>
-  </section>
-  {% endif %}
-  {% if g.identity.advisor_department or advisor_counts or payment_counts.advisor %}
-  <section class="panel metric"><h2>Pending class advisor approvals</h2><strong>{{ advisor_counts.values()|sum }}</strong>
-    <p><a href="{{ url_for('workspace.review_inbox', stage='advisor') }}">Open class advisor inbox</a></p>
-    <p><a href="{{ url_for('workspace.payment_inbox', stage='advisor') }}">Class advisor payment verification ({{ payment_counts.advisor }})</a></p>
-  </section>
-  {% endif %}
-</div>
-{% endif %}
-{% if department or g.identity.advisor_department %}
-<section id="classes" class="panel">
-  <div class="section-bar"><h2>Class folders</h2>
-    {% if not department %}<a class="button secondary" href="{{ url_for('workspace.faculty', archive='0' if request.args.get('archive') == '1' else '1') }}">{{ 'View active' if request.args.get('archive') == '1' else 'View archived' }}</a>{% endif %}
-  </div>
-  {% if g.identity.advisor_department %}
-  <details class="disclosure"><summary>New class folder</summary>
-    <form class="form-grid" method="post" action="{{ url_for('workspace.create_folder') }}">
-      {{ csrf_field(csrf) }}
-      <label>Folder name<input required name="name" maxlength="160"></label>
-      {% for key, label, options in filters %}
-        {% set choices = options|selectattr('code','equalto',g.identity.advisor_department)|list if key == 'department_id' else options %}
-        {{ field_options(key, label, choices, 'new-', true) }}
+{% if page == 'dashboard' %}
+  <section class="student-welcome"><div><h1>{{ department.name }}</h1><p>{{ g.identity.name }} · Head of Department</p></div></section>
+  <section class="student-overview"><h2>Department overview</h2>
+    <dl class="student-stats staff-stats">
+      {% for label, count in [('Class folders', total_classes), ('Enrolled students', total_students),
+          ('Pending final approvals', counts.get('pending_hod', 0)), ('Approved', counts.get('approved', 0)), ('Rejected', counts.get('rejected', 0))] %}
+        <div class="stat-tile"><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
       {% endfor %}
-      <button class="button primary">Create folder</button>
-    </form>
-  </details>
+    </dl>
+  </section>
+  <div class="staff-bento">
+    <section class="panel"><h2>Final approvals</h2>
+      <p>{{ counts.get('pending_hod', 0) }} pending</p><div class="actions">
+        <a class="button primary" href="{{ url_for('workspace.review_inbox', stage='hod') }}">Open HOD inbox</a>
+        {% if unassigned %}<a class="button secondary" href="{{ url_for('workspace.hod_section', page='unassigned') }}">Resolve unassigned reviews ({{ unassigned }})</a>{% endif %}
+      </div>
+    </section>
+    <section class="panel"><h2>Recent decisions</h2>
+      {% for application in recent %}<div class="data-row">
+        <a href="{{ url_for('workspace.review_detail', stage='hod', application_id=application.id) }}">Application #{{ application.id }}</a>
+        <span>{{ application_stages[application.status] }}</span><span>{{ display_ist(application.decision_at('hod').decided_at) }}</span>
+      </div>{% else %}<p class="empty">No final decisions recorded yet.</p>{% endfor %}
+    </section>
+    <section class="panel"><div class="section-bar"><h2>Class folders</h2><a href="{{ url_for('workspace.hod_section', page='classes') }}">Browse folders →</a></div>
+      <div class="folder-grid list-view">{% for folder, count in folders %}
+        {{ folder_card(url_for('workspace.class_detail', folder_id=folder.id), folder.name, folder.academic_year.name ~ ' · ' ~ folder.year_level.name ~ ' · ' ~ folder.section.name, count) }}
+      {% else %}<p class="empty">No active class folders.</p>{% endfor %}</div>
+    </section>
+  </div>
+{% else %}
+  <section class="page-intro"><div><h1>{{ titles[page] }}</h1><p>{{ department.name }}</p></div></section>
+  {% if page in ('classes', 'students') %}
+    <section class="panel">
+      <form class="form-grid filters" method="get" aria-label="Filter {{ titles[page]|lower }}">
+        <label>{{ 'Search folders' if page == 'classes' else 'Student name or register number' }}
+          <input name="q" value="{{ request.args.get('q','') }}" maxlength="160" type="search">
+        </label>
+        {% for key, label, options in filters %}{{ field_options(key, label, options, 'filter-', selected=request.args.get(key,'')) }}{% endfor %}
+        {% if page == 'classes' %}<label>View<select name="view"><option value="grid">Grid</option><option value="list"{% if request.args.get('view') == 'list' %} selected{% endif %}>List</option></select></label>{% endif %}
+        <button class="button secondary">Apply filters</button>
+      </form>
+      {% if page == 'classes' %}
+        <div class="folder-grid {{ 'list-view' if request.args.get('view') == 'list' else '' }}">{% for folder, count in folders %}
+          {{ folder_card(url_for('workspace.class_detail', folder_id=folder.id), folder.name, folder.academic_year.name ~ ' · ' ~ folder.year_level.name ~ ' · ' ~ folder.section.name, count) }}
+        {% else %}<p class="empty">No class folders match these filters.</p>{% endfor %}</div>
+      {% else %}
+        {% for record, folder in records %}<div class="data-row">
+          <strong>{{ record.student.name }} · {{ record.student.registration_number }}</strong>
+          <span>{{ folder.name }} · {{ record.academic_year.name }}</span>
+          <a href="{{ url_for('workspace.class_student', folder_id=folder.id, student_id=record.student_id) }}">Open semester record</a>
+        </div>{% else %}<p class="empty">No students match these filters.</p>{% endfor %}
+      {% endif %}
+    </section>
+  {% elif page == 'faculty' %}
+    <div class="staff-bento">
+      <section class="panel"><h2>Class advisors</h2>
+        {% for assignment in advisors %}<div class="data-row"><strong>{{ assignment.advisor.name }}</strong>
+          <a href="{{ url_for('workspace.class_detail', folder_id=assignment.class_folder_id) }}">{{ assignment.class_folder.name }}</a>
+        </div>{% else %}<p class="empty">No active class advisor assignments.</p>{% endfor %}
+      </section>
+      <section class="panel"><h2>Mentors</h2>
+        {% for mentor, group, count in mentors %}<div class="data-row"><strong>{{ mentor.name }}</strong>
+          <span>{{ group.name }} · {{ group.academic_year.name }}</span>
+          <span>{{ count }} department {{ 'student' if count == 1 else 'students' }}</span>
+        </div>{% else %}<p class="empty">No active mentor assignments for this department.</p>{% endfor %}
+      </section>
+    </div>
+  {% elif page == 'unassigned' %}
+    <section class="panel"><h2>Applications awaiting an HOD assignment</h2>
+      {% for application in applications %}
+        {% set student = application.sheet.student_year.student %}
+        <details class="disclosure"><summary>Application #{{ application.id }} · {{ student.name }} · {{ student.registration_number }}</summary>
+          {% set blocker = review_block(application, 'hod') %}
+          {% if blocker %}<p class="notice warning">{{ blocker }}</p>
+          {% else %}<form class="decision-form" method="post" action="{{ url_for('workspace.resolve_hod_assignment', application_id=application.id) }}">
+            {{ csrf_field(csrf) }}
+            <label>Assignment reason<textarea name="reason" rows="3" maxlength="1000" required></textarea></label>
+            <label><input type="checkbox" name="confirm" value="yes" required> Assign this application to me as the configured department HOD.</label>
+            <button class="button primary">Record assignment</button>
+          </form>{% endif %}
+        </details>
+      {% else %}<p class="empty">No unassigned applications in this department.</p>{% endfor %}
+    </section>
+  {% elif page == 'profile' %}
+    <section class="panel"><h2>Account details</h2><dl class="profile-grid">
+      <div><dt>Name</dt><dd>{{ reviewer.name }}</dd></div><div><dt>Staff code</dt><dd>{{ reviewer.staff_code }}</dd></div>
+      <div><dt>Department</dt><dd>{{ department.name }}</dd></div><div><dt>Role</dt><dd>Head of Department</dd></div>
+    </dl><a class="button secondary" href="{{ url_for('workspace.signature_settings') }}">Signature Settings</a></section>
   {% endif %}
-  <form class="form-grid filters" method="get" aria-label="Filter class folders">
-    {% if request.args.get('archive') == '1' %}<input type="hidden" name="archive" value="1">{% endif %}
-    <label>Search folders<input name="q" value="{{ request.args.get('q','') }}" maxlength="160" type="search"></label>
-    {% for key, label, options in filters %}{{ field_options(key, label, options, 'filter-', selected=request.args.get(key,'')) }}{% endfor %}
-    <label>View<select name="view"><option value="grid">Grid</option><option value="list"{% if request.args.get('view') == 'list' %} selected{% endif %}>List</option></select></label>
-    <button class="button secondary">Apply filters</button>
-  </form>
-  <div class="folder-grid {{ 'list-view' if request.args.get('view') == 'list' else '' }}">
-  {% for folder, count in folders %}
-    {{ folder_card(url_for('workspace.class_detail', folder_id=folder.id), folder.name, folder.academic_year.name ~ ' · ' ~ folder.department.code ~ ' · ' ~ folder.year_level.name ~ ' · ' ~ folder.section.name, count, none if department else advisor_counts.get(folder.id, 0)) }}
-  {% else %}<p class="empty">No class folders match this view.</p>{% endfor %}
-  </div>
-</section>
-{% endif %}
-{% if not department and g.identity.mentor %}
-<section id="groups" class="panel">
-  <h2>Mentor groups</h2>
-  <details class="disclosure"><summary>New mentor group</summary>
-    <form class="form-grid" method="post" action="{{ url_for('workspace.create_group') }}">
-      {{ csrf_field(csrf) }}
-      <label>Group name<input required name="name" maxlength="160"></label>
-      {{ field_options(filters[0][0], filters[0][1], filters[0][2], 'mentor-', true) }}
-      <button class="button primary">Create group</button>
-    </form>
-  </details>
-  <div class="folder-grid">
-  {% for group, count in groups %}
-    {{ folder_card(url_for('workspace.group_detail', group_id=group.id), group.name, group.academic_year.name, count) }}
-  {% else %}<p class="empty">No mentor groups yet.</p>{% endfor %}
-  </div>
-</section>
 {% endif %}
 {% endblock %}

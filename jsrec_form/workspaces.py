@@ -14,7 +14,8 @@ from .demo import load_identity
 from .extensions import begin_write, db
 from .fines import FineConflict, FineError, assign_fine, record_payment, stage_fine, unresolved_fine, verify_payment
 from .models import (
-    AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, Faculty, Fine,
+    AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department,
+    DepartmentHod, Faculty, Fine, HodAssignmentResolution,
     MentorAssignment, MentorGroup, PaymentDeclaration, Section, SemesterSheet, SignatureVersion, Student, StudentAcademicYear, YearLevel,
 )
 from .semester_documents import (
@@ -376,25 +377,111 @@ def faculty_section(page):
 
 @workspace.get("/hod")
 def hod():
-    require("hod")
+    reviewer = stage_reviewer("hod")
     department = db.first_or_404(select(Department).where(Department.code == g.identity.code))
+    if any(key in request.args for key in ("q", "view", *(item[0] for item in FILTERS))):
+        return hod_section("classes")
     folders = dashboard_folders()
-    all_folders = folder_query().where(ClassFolder.archived_at.is_(None)).subquery()
-    total_students = db.session.scalar(
-        select(func.count(func.distinct(ClassEnrollment.student_id)))
-        .join(all_folders, ClassEnrollment.class_folder_id == all_folders.c.id)
-        .where(*active(ClassEnrollment))
-    )
-    filters = [item for item in filter_choices() if item[0] != "department_id"]
-    reviewer_id = db.session.scalar(select(Faculty.id).where(Faculty.staff_code == g.identity.hod_staff_code))
-    hod_count = enrollment_count(
-        pending_reviews(review_scope("hod", reviewer_id, department.code), "hod")
-    ) if reviewer_id else 0
+    roster = department_roster(department)
+    reviews = can_view_review(review_scope("hod", reviewer.id, department.code), "hod")
+    counts = dict(db.session.execute(
+        reviews.with_only_columns(Application.status, func.count()).group_by(Application.status)
+    ).all())
+    recent = db.session.scalars(reviews.where(Application.status.in_(("approved", "rejected")))
+        .join(Application.decisions).where(ApprovalDecision.stage == "hod")
+        .order_by(ApprovalDecision.decided_at.desc(), ApprovalDecision.id.desc()).limit(5)).all()
     return render_template(
-        "workspace/overview.html", department=department,
-        folders=[(f, enrollment_count(folder_roster(f))) for f in folders], filters=filters,
-        hod_count=hod_count, total_students=total_students, total_classes=db.session.scalar(select(func.count()).select_from(all_folders)),
+        "workspace/overview.html", page="dashboard", department=department, counts=counts, recent=recent,
+        folders=[(folder, enrollment_count(folder_roster(folder))) for folder in folders[:4]],
+        total_students=db.session.scalar(roster.with_only_columns(func.count(func.distinct(ClassEnrollment.student_id)))),
+        total_classes=len(folders),
+        unassigned=enrollment_count(unassigned_hod_reviews(department)) if configured_hod(department, reviewer) else 0,
     )
+
+
+def department_roster(department):
+    return select(StudentAcademicYear, ClassFolder).select_from(StudentAcademicYear).join(Student).join(
+        ClassEnrollment, (ClassEnrollment.student_id == StudentAcademicYear.student_id)
+        & (ClassEnrollment.academic_year_id == StudentAcademicYear.academic_year_id)
+    ).join(ClassEnrollment.class_folder).where(
+        ClassFolder.department_id == department.id, ClassFolder.archived_at.is_(None), *active(ClassEnrollment)
+    )
+
+
+def configured_hod(department, reviewer, lock=False):
+    query = select(DepartmentHod).where(DepartmentHod.department_id == department.id)
+    mapping = db.session.scalar(query.with_for_update() if lock else query)
+    return mapping is not None and mapping.faculty_id == reviewer.id
+
+
+def unassigned_hod_reviews(department):
+    return pending_reviews(select(Application).join(Application.class_folder), "hod").where(
+        ClassFolder.department_id == department.id, Application.hod_id.is_(None)
+    )
+
+
+@workspace.get("/hod/<page>")
+def hod_section(page):
+    reviewer = stage_reviewer("hod")
+    department = db.first_or_404(select(Department).where(Department.code == g.identity.code))
+    context = {"page": page, "department": department, "reviewer": reviewer}
+    if page == "classes":
+        context["folders"] = [(f, enrollment_count(folder_roster(f))) for f in dashboard_folders()]
+        context["filters"] = [item for item in filter_choices() if item[0] != "department_id"]
+    elif page == "students":
+        query = filter_folders(department_roster(department))
+        context["records"] = db.session.execute(search_students(query)).all()
+        context["filters"] = [item for item in filter_choices() if item[0] != "department_id"]
+    elif page == "faculty":
+        folders = folder_query().where(ClassFolder.archived_at.is_(None)).with_only_columns(ClassFolder.id)
+        context["advisors"] = db.session.scalars(select(ClassAdvisorAssignment).join(ClassAdvisorAssignment.class_folder)
+            .where(ClassFolder.id.in_(folders), *active(ClassAdvisorAssignment)).order_by(ClassFolder.name)).all()
+        roster = department_roster(department).with_only_columns(
+            StudentAcademicYear.student_id, StudentAcademicYear.academic_year_id
+        ).subquery()
+        mentees = func.count(MentorAssignment.student_id)
+        context["mentors"] = db.session.execute(select(Faculty, MentorGroup, mentees)
+            .join_from(Faculty, MentorGroup, MentorGroup.mentor_id == Faculty.id)
+            .join(MentorAssignment, MentorAssignment.mentor_group_id == MentorGroup.id)
+            .join(roster, (roster.c.student_id == MentorAssignment.student_id)
+                  & (roster.c.academic_year_id == MentorAssignment.academic_year_id))
+            .where(*active(MentorAssignment)).group_by(Faculty.id, MentorGroup.id)
+            .order_by(Faculty.name, MentorGroup.name)).all()
+    elif page == "unassigned":
+        if not configured_hod(department, reviewer):
+            abort(404)
+        context["applications"] = db.session.scalars(
+            unassigned_hod_reviews(department).order_by(Application.submitted_at, Application.id)
+        ).all()
+        context["review_block"] = review_block
+    elif page != "profile":
+        abort(404)
+    return render_template("workspace/overview.html", **context)
+
+
+@workspace.post("/hod/unassigned/<int:application_id>")
+def resolve_hod_assignment(application_id):
+    begin_write()
+    reviewer = stage_reviewer("hod")
+    department = db.first_or_404(select(Department).where(Department.code == g.identity.code))
+    if not configured_hod(department, reviewer, lock=True):
+        abort(404)
+    application = db.first_or_404(unassigned_hod_reviews(department)
+        .where(Application.id == application_id).with_for_update())
+    if (blocker := review_block(application, "hod")) is not None:
+        abort(409, description=blocker)
+    reason = request.form.get("reason", "").strip()
+    if request.form.get("confirm") != "yes" or not reason or len(reason) > 1000:
+        return result("workspace.hod_section", "Confirm the assignment and enter a reason of 1–1,000 characters.",
+                      "danger", page="unassigned")
+    application.hod_id = reviewer.id
+    db.session.add(HodAssignmentResolution(
+        application=application, department_id=department.id, reviewer=reviewer, reason=reason,
+        resolved_at=datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0),
+    ))
+    commit()
+    return result("workspace.review_detail", "HOD assignment recorded. The application awaits your decision.",
+                  stage="hod", application_id=application.id)
 
 
 def form_name(field="name", limit=160):
@@ -628,13 +715,7 @@ def stage_reviewer(stage):
 def review_inbox(stage):
     reviewer = stage_reviewer(stage)
     query = review_scope(stage, reviewer.id, g.identity.code)
-    if stage == "hod":
-        applications = db.session.scalars(
-            pending_reviews(query, stage).order_by(Application.submitted_at, Application.id)
-        ).all()
-        return render_template("workspace/review_inbox.html", applications=applications, stage=stage)
-
-    if not faculty_navigation()[1][stage]:
+    if stage != "hod" and not faculty_navigation()[1][stage]:
         abort(404)
     status = request.args.get("status", "pending")
     kind = request.args.get("kind", "")

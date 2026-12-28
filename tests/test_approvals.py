@@ -19,7 +19,7 @@ from jsrec_form.demo import seed_hods
 from jsrec_form.extensions import db
 from jsrec_form.models import (
     Application, ApprovalDecision, ClassAdvisorAssignment, DepartmentHod, Faculty,
-    MentorAssignment, MentorGroup, SemesterSheet, Student,
+    HodAssignmentResolution, MentorAssignment, MentorGroup, SemesterSheet, Student,
 )
 
 
@@ -287,6 +287,56 @@ def test_missing_hod_keeps_application_pending(seeded):
     assert decide(client, "hod", identifier).status_code == 404
     switch(client, "student")
     assert b"HOD assignment unavailable" in client.get(f"/workspace/student/applications/{identifier}").data
+    resolution = f"/workspace/hod/unassigned/{identifier}"
+    switch(client, "hod")
+    assert post(client, resolution, reason="No department assignment yet", confirm="yes").status_code == 404
+    with app.app_context():
+        seed_hods()
+    switch(client, "hod-ece")
+    assert post(client, resolution, reason="Other department", confirm="yes").status_code == 404
+    switch(client, "hod")
+    assert f"Application #{identifier}".encode() in client.get("/workspace/hod/unassigned").data
+    assert post(client, resolution, reason="Missing confirmation").status_code == 303
+    assert decide(client, "hod", identifier).status_code == 404
+    assert post(client, resolution, reason="Assigned by the department HOD", confirm="yes").status_code == 303
+    assert post(client, resolution, reason="Already has an owner", confirm="yes").status_code == 404
+    assert snapshot(app, identifier)[0] == "pending_hod"
+    with app.app_context():
+        audit = db.session.get(HodAssignmentResolution, identifier)
+        assert audit.reviewer.staff_code == "DEMO-H1"
+        assert audit.application.hod_id == audit.reviewer_id
+        for statement in (update(HodAssignmentResolution).values(reason="Edited"), delete(HodAssignmentResolution)):
+            with pytest.raises(DBAPIError, match="HOD resolution history is append-only"):
+                db.session.execute(statement)
+            db.session.rollback()
+    assert b"Assigned by the department HOD" in client.get(review_url("hod", identifier)).data
+    assert decide(client, "hod", identifier).status_code == 303
+    blocked = app.test_cli_runner().invoke(args=["db", "downgrade", "0008"])
+    assert blocked.exit_code != 0
+    with app.app_context():
+        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0009"
+        assert db.session.get(HodAssignmentResolution, identifier) is not None
+
+
+def test_hod_directory_and_history_are_department_scoped(seeded):
+    _, client, identifier, folder_id = seeded
+    switch(client, "hod-ece")
+    assert client.get(f"/workspace/classes/{folder_id}").status_code == 404
+    assert b"DEMO-101" not in client.get("/workspace/hod/students").data
+    ece_faculty = client.get("/workspace/hod/faculty").data
+    assert b"1 department student" in ece_faculty and b"Computing" not in ece_faculty
+    assert client.get("/workspace/faculty").status_code == 404
+    switch(client, "faculty")
+    assert decide(client, "mentor", identifier).status_code == 303
+    assert decide(client, "advisor", identifier).status_code == 303
+    switch(client, "hod")
+    assert b"DEMO-101" in client.get("/workspace/hod/students?q=DEMO-101").data
+    assert b"Sam Rivera" in client.get("/workspace/hod/faculty").data
+    assert decide(client, "hod", identifier).status_code == 303
+    assert f"Leave #{identifier}".encode() in client.get("/workspace/reviews/hod?status=approved").data
+    switch(client, "hod-ece")
+    assert b"DEMO-101" not in client.get("/workspace/reviews/hod?status=approved").data
+    assert client.get(review_url("hod", identifier)).status_code == 404
 
 
 def test_concurrent_approval_and_rejection_record_one_decision(seeded):
@@ -356,4 +406,7 @@ def test_legacy_application_migration_and_safe_downgrade(build_app):
     assert decide(client, "mentor", identifier).status_code == 303
     assert decide(client, "advisor", identifier).status_code == 303
     switch(client, "hod")
+    assert decide(client, "hod", identifier).status_code == 404
+    assert post(client, f"/workspace/hod/unassigned/{identifier}", reason="Resolve legacy HOD routing",
+                confirm="yes").status_code == 303
     assert decide(client, "hod", identifier).status_code == 303

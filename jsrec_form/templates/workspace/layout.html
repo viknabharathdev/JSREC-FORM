@@ -1,25 +1,23 @@
 {% extends "base.html" %}
 {% from "workspace/student_navigation.html" import links, logout %}
 {% from "workspace/faculty_navigation.html" import faculty_links with context %}
+{% from "workspace/hod_navigation.html" import hod_links with context %}
 {% set staff_portal = g.identity.workspace == "faculty" %}
 {% set student_layout = g.identity.workspace == "student" %}
-{% set portal_layout = student_layout or staff_portal %}
-{% set workspace_label = ("Student" if student_layout else "Faculty") ~ " portal" %}
-{% set drawer_id = "student-menu" if student_layout else "faculty-menu" %}
+{% set workspace_label = {"student":"Student portal", "faculty":"Faculty portal", "hod":"HOD portal"}[g.identity.workspace] %}
+{% set drawer_id = g.identity.workspace ~ "-menu" %}
 {% block title %}{% block page_title %}Academic workspace{% endblock %} · JSREC-FORM{% endblock %}
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">
-{% if portal_layout %}
 <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
 <script src="{{ url_for('static', filename='portal.js') }}" defer></script>
-{% endif %}
 {% endblock %}
 {% block body %}
 <a class="skip" href="#main-content">Skip to content</a>
 {% if student_layout %}
 {% set active_page = student_page|default({'workspace.application_detail': 'applications', 'workspace.student_fine': 'payments'}.get(request.endpoint)) %}
 {% endif %}
-<div class="shell{{ ' portal-shell student-shell' if student_layout else ' portal-shell faculty-shell' if staff_portal else '' }}">
+<div class="shell portal-shell {{ 'student-shell' if student_layout else 'faculty-shell' }}">
   <aside class="sidebar" aria-label="Workspace navigation">
     <a class="brand" href="{{ url_for('workspace.index') }}"><span aria-hidden="true">J</span><strong>JSREC-FORM<small>Academic workspace</small></strong></a>
     {% if student_layout %}
@@ -27,30 +25,21 @@
     {% elif staff_portal %}
       {{ faculty_links() }}
     {% else %}
-    <nav class="workspace-nav" aria-label="Main">
-      <a href="{{ url_for('workspace.' ~ g.identity.workspace) }}"{% if request.endpoint == 'workspace.' ~ g.identity.workspace %} aria-current="page"{% endif %}>{{ {'student':'Student dashboard', 'faculty':'Faculty workspace','hod':'Department dashboard'}[g.identity.workspace] }}</a>
-      {% if g.identity.workspace == 'faculty' and g.identity.advisor_department %}<a href="{{ url_for('workspace.faculty') }}#classes">Class folders</a>{% endif %}
-      {% if g.identity.workspace == 'faculty' and g.identity.mentor %}<a href="{{ url_for('workspace.faculty') }}#groups">Mentor groups</a>{% endif %}
-      {% if g.identity.workspace in ('faculty', 'hod') %}<a href="{{ url_for('workspace.signature_settings') }}">Signature Settings</a>{% endif %}
-    </nav>
+      {{ hod_links() }}
     {% endif %}
     {{ logout(csrf) }}
   </aside>
   <div class="main-shell">
     <header class="topbar">
-      {% if portal_layout %}
       <button type="button" class="student-menu-button" data-portal-menu aria-controls="{{ drawer_id }}" aria-expanded="false">Menu</button>
       <span class="student-topbar-label">{{ workspace_label }}</span>
-      {% else %}
-      <span>Jai Shriram Engineering College</span>
-      {% endif %}
       <div class="top-actions">
         {% if student_layout %}
         <a class="student-profile-link" href="{{ url_for('workspace.student_section', page='profile') }}" aria-label="Open profile for {{ g.identity.name }}">{{ g.identity.name }}</a>
         {% elif staff_portal %}
         <a class="student-profile-link" href="{{ url_for('workspace.faculty_section', page='profile') }}">{{ g.identity.name }}</a>
-        {% else %}<details class="notifications"><summary>Notifications</summary><p>No notifications to display.</p></details>
-        <span class="profile"><span class="avatar" aria-hidden="true">{{ g.identity.name[0] }}</span>{{ g.identity.name }}</span>
+        {% else %}
+        <a class="student-profile-link" href="{{ url_for('workspace.hod_section', page='profile') }}">{{ g.identity.name }}</a>
         {% endif %}
       </div>
     </header>
@@ -66,16 +55,14 @@
     </main>
   </div>
 </div>
-{% if portal_layout %}
 <dialog id="{{ drawer_id }}" class="portal-drawer" aria-labelledby="portal-menu-heading">
   <div class="student-drawer-content">
     <div class="drawer-header">
       <h2 id="portal-menu-heading">{{ workspace_label }}</h2>
       <form method="dialog"><button type="submit">Close menu</button></form>
     </div>
-    {% if student_layout %}{{ links(active_page) }}{% else %}{{ faculty_links() }}{% endif %}
+    {% if student_layout %}{{ links(active_page) }}{% elif staff_portal %}{{ faculty_links() }}{% else %}{{ hod_links() }}{% endif %}
     {{ logout(csrf) }}
   </div>
 </dialog>
-{% endif %}
 {% endblock %}

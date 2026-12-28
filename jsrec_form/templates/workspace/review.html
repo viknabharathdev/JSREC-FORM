@@ -39,6 +39,15 @@
   </div>
 </section>
 {% endif %}
+{% if blocker and stage == 'hod' and application.status == 'pending_hod' %}
+<p class="notice warning" role="status">{{ blocker }}</p>
+{% endif %}
+{% if stage == 'hod' and application.hod_resolution %}
+<section class="panel"><h2>HOD assignment history</h2>
+  <p>{{ application.hod_resolution.reviewer.name }} · {{ display_ist(application.hod_resolution.resolved_at, seconds=true) }}</p>
+  <p>{{ application.hod_resolution.reason }}</p>
+</section>
+{% endif %}
 {% if (not blocker and stage != 'hod') or application.fines %}
 <section class="panel">
   <h2>Fines and payments</h2>
@@ -49,7 +58,8 @@
     {% elif stage == 'hod' and fine.declarations %}
       <ul class="fine-verification-history">
       {% for declaration in fine.declarations %}
-        <li>Recorded {{ display_ist(declaration.recorded_at, seconds=true) }}.
+        <li>{{ payment_methods[declaration.method] }} · {{ declaration.payment_date.strftime('%d %b %Y') }}
+          <br>Recorded {{ display_ist(declaration.recorded_at, seconds=true) }}.
           {% if declaration.verification %}
             {{ declaration.verification.decision|capitalize }} by {{ declaration.verification.reviewer.name }} ·
             {{ display_ist(declaration.verification.decided_at, seconds=true) }}

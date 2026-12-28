@@ -301,6 +301,23 @@ class Application(db.Model):
     )
 
 
+class HodAssignmentResolution(db.Model):
+    """A previously unassigned application was claimed by its configured HOD."""
+
+    application_id = db.Column(db.ForeignKey("application.id"), primary_key=True)
+    department_id = db.Column(db.ForeignKey("department.id"), nullable=False)
+    reviewer_id = db.Column(db.ForeignKey("faculty.id"), nullable=False)
+    reason = db.Column(db.String(1000), nullable=False)
+    resolved_at = db.Column(db.DateTime, nullable=False)
+
+    application = db.relationship(Application, backref=db.backref("hod_resolution", uselist=False))
+    reviewer = db.relationship(Faculty)
+
+    __table_args__ = (
+        db.CheckConstraint("LENGTH(TRIM(reason)) > 0", name="ck_hod_resolution_reason"),
+    )
+
+
 class SignatureVersion(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     reviewer_id = db.Column(db.ForeignKey("faculty.id"), nullable=False)

@@ -64,7 +64,7 @@ Use `py -3.11` to create the environment if that is the installed interpreter. T
 
 Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. Dashboards show semester sheets and PDF permission status from the database. The student can submit Leave and OD entries on the active semester sheet when a mentor and class advisor are assigned. `JSREC_SEMESTER_ALLOWANCE` defaults to six combined entries per semester. Each application uses one entry regardless of duration. Requests start at Pending Mentor Approval. Use the mentor, class advisor, and HOD inboxes to review them in order. Students can follow each decision and its remarks in the application timeline. Authorized synthetic semester previews are available now. Final download controls remain scheduled for CP-009.
 
-Approvals stay with the reviewers recorded for the application. CP-004 applications keep their saved mentor and advisor. Migration 0004 recovers their class when enrollment history identifies it unambiguously, and the HOD can then be assigned on the first handoff to that department. If no HOD assignment is available, the application remains pending without a reviewer. Decision times are stored in UTC and shown in IST. Migration 0004 requires permission to create database triggers, and downgrade is blocked after any approval decision is recorded.
+Approvals stay with the reviewers recorded for the application. CP-004 applications keep their saved mentor and advisor. Migration 0004 recovers their class when enrollment history identifies it unambiguously. If an application reaches HOD review without a saved HOD, the currently configured HOD for the saved class's department must confirm the assignment in **Resolve unassigned reviews** and enter a reason. Applications without a known class or a configured HOD remain blocked. Migration 0009 preserves the assignment and reason in append-only history and blocks downgrade once a resolution exists. Decision times are stored in UTC and shown in IST. Migration 0004 requires permission to create database triggers, and downgrade is blocked after any approval decision is recorded.
 
 ## Manual fines and payment verification
 
@@ -112,7 +112,7 @@ Assignment dates use an inclusive start and an exclusive end. A null end represe
 | CP-008 | Semester sheet automation and PDF generation | Implemented |
 | CP-008.1 | Student portal redesign and isolated demo sign-in | Implemented |
 | CP-008.2 | Faculty portal frontend redesign | Implemented |
-| CP-008.3 | HOD portal frontend redesign | Planned |
+| CP-008.3 | HOD portal frontend redesign | Implemented |
 | CP-009 | Advisor-controlled student PDF downloads | Pending |
 | CP-010 | Authentication and role-based authorization | Pending |
 | CP-011 | Integration testing, security hardening, and final development verification | Pending |
