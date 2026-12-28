@@ -5,12 +5,12 @@ from flask import Blueprint, Response, abort, current_app, flash, g, redirect, r
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
+from . import auth, demo
 from .applications import COLLEGE_TIME, SubmissionError, current_sheet, display_ist, submit
 from .approvals import (
     STAGE_LABELS, DecisionConflict, InvalidDecision, can_view_review, pending_reviews,
     record_decision, review_block, review_scope,
 )
-from .demo import load_identity
 from .extensions import begin_write, db
 from .fines import FineConflict, FineError, assign_fine, record_payment, stage_fine, unresolved_fine, verify_payment
 from .models import (
@@ -38,13 +38,28 @@ def limit_signature_upload():
         request.max_content_length = MAX_UPLOAD_BYTES + 64 * 1024
 
 
-workspace.before_request(load_identity)
+@workspace.before_request
+def load_identity():
+    if auth.enabled():
+        identity = auth.authenticated_identity()
+    elif demo.enabled():
+        identity = demo.authenticated_identity()
+    else:
+        abort(404)
+    if identity is None:
+        session.clear()
+        if request.method in ("GET", "HEAD"):
+            return redirect(url_for("pages.home"))
+        abort(401)
+    g.identity = identity
+    if request.method == "POST":
+        auth.check_csrf()
 
 
 @workspace.context_processor
 def ui_context():
     return {
-        "csrf": session["demo_csrf"],
+        "csrf": auth.csrf_token(),
         "application_kinds": Application.KINDS, "application_stages": Application.STAGES,
         "display_ist": display_ist, "review_stages": STAGE_LABELS,
         "payment_methods": PaymentDeclaration.METHODS,
@@ -56,8 +71,28 @@ def ui_context():
 
 @workspace.post("/logout")
 def logout():
+    if auth.enabled():
+        auth.logout()
     session.clear()
     return redirect(url_for("pages.home"), code=303)
+
+
+@workspace.route("/account/password", methods=["GET", "POST"])
+def password_settings():
+    if not auth.enabled():
+        abort(404)
+    error, retry = None, None
+    if request.method == "POST":
+        password = request.form.get("replacement", "")
+        if password != request.form.get("confirmation"):
+            error = "The new password and confirmation must match."
+        else:
+            error, retry = auth.change_password(request.form.get("current", ""), password)
+        if error is None:
+            return result("workspace.password_settings", "Password changed. Other sessions were signed out.")
+    if retry:
+        return render_template("workspace/password.html", error=error), 429, {"Retry-After": str(retry)}
+    return render_template("workspace/password.html", error=error), 422 if error else 200
 
 
 @workspace.get("/")
@@ -86,6 +121,8 @@ def current_year(year):
 
 def folder_query():
     if g.identity.workspace == "hod":
+        if not g.identity.current_hod:
+            abort(404)
         return select(ClassFolder).join(Department).where(Department.code == g.identity.code)
     faculty = faculty_member()
     return select(ClassFolder).join(ClassAdvisorAssignment).where(
@@ -382,8 +419,11 @@ def hod():
     department = db.first_or_404(select(Department).where(Department.code == g.identity.code))
     if any(key in request.args for key in ("q", "view", *(item[0] for item in FILTERS))):
         return hod_section("classes")
-    folders = dashboard_folders()
-    roster = department_roster(department)
+    folders = dashboard_folders() if g.identity.current_hod else []
+    total_students = 0
+    if g.identity.current_hod:
+        roster = department_roster(department)
+        total_students = db.session.scalar(roster.with_only_columns(func.count(func.distinct(ClassEnrollment.student_id))))
     reviews = can_view_review(review_scope("hod", reviewer.id, department.code), "hod")
     counts = dict(db.session.execute(
         reviews.with_only_columns(Application.status, func.count()).group_by(Application.status)
@@ -394,8 +434,7 @@ def hod():
     return render_template(
         "workspace/overview.html", page="dashboard", department=department, counts=counts, recent=recent,
         folders=[(folder, enrollment_count(folder_roster(folder))) for folder in folders[:4]],
-        total_students=db.session.scalar(roster.with_only_columns(func.count(func.distinct(ClassEnrollment.student_id)))),
-        total_classes=len(folders),
+        total_students=total_students, total_classes=len(folders),
         unassigned=enrollment_count(unassigned_hod_reviews(department)) if configured_hod(department, reviewer) else 0,
     )
 
@@ -424,6 +463,8 @@ def unassigned_hod_reviews(department):
 @workspace.get("/hod/<page>")
 def hod_section(page):
     reviewer = stage_reviewer("hod")
+    if page != "profile" and not g.identity.current_hod:
+        abort(404)
     department = db.first_or_404(select(Department).where(Department.code == g.identity.code))
     context = {"page": page, "department": department, "reviewer": reviewer}
     if page == "classes":
@@ -683,8 +724,10 @@ def enroll_student(folder, create):
     registration = form_name("registration_number", 48).upper()
     profile = db.session.scalar(select(Student).where(Student.registration_number == registration))
     if create:
-        if not registration.startswith("DEMO-") or len(registration) <= 5:
+        if demo.enabled() and (not registration.startswith("DEMO-") or len(registration) <= 5):
             raise ValueError("Use a synthetic register number starting with DEMO-.")
+        if auth.enabled() and auth.normalize_identifier(registration) is None:
+            raise ValueError("Enter a valid institutional register number.")
         if profile:
             raise ValueError("That register number already exists. Use Add existing student.")
         profile = Student(registration_number=registration, name=form_name("student_name"))
@@ -1048,7 +1091,7 @@ def semester_roster_access(sheet):
             *active(MentorAssignment),
         ).limit(1)):
             return True
-    elif g.identity.workspace != "hod":
+    elif g.identity.workspace != "hod" or not g.identity.current_hod:
         return False
     folder_ids = folder_query().with_only_columns(ClassFolder.id)
     if g.identity.workspace == "hod":
@@ -1081,7 +1124,7 @@ def can_see_signed_record(application):
 
 
 def can_preview_semester(sheet):
-    if not sheet.student_year.student.registration_number.startswith("DEMO-"):
+    if demo.enabled() and not sheet.student_year.student.registration_number.startswith("DEMO-"):
         return False
     if not semester_roster_access(sheet):
         return False
@@ -1104,7 +1147,7 @@ def semester_pdf_preview(sheet_id):
     try:
         document = snapshot_semester(sheet)
         db.session.rollback()  # Only verified plain data and image bytes cross the render boundary.
-        pdf = generate_semester_pdf(document, preview=True)
+        pdf = generate_semester_pdf(document, preview=True, synthetic=demo.enabled())
     except SemesterDocumentError as error:
         db.session.rollback()
         return render_template("workspace/pdf_error.html", message=str(error)), 422

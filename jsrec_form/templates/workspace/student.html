@@ -131,7 +131,6 @@
   <section class="panel"><h2>Semester sheet preview</h2>
     {% for record in records %}<h3>{{ record.academic_year.name }}</h3>{{ sheets(record, link_applications=true) }}
     {% else %}<p class="empty">No academic records yet.</p>{% endfor %}
-    <p class="empty">Final PDF downloads are unavailable in this checkpoint.</p>
   </section>
 {% elif student_page == 'profile' %}
   <section class="panel"><h2>Student details</h2>
@@ -145,6 +144,7 @@
       <div><dt>Class advisor</dt><dd>{{ advisor.name if advisor else 'Unassigned' }}</dd></div>
       <div><dt>Mentor</dt><dd>{{ mentor.name if mentor else 'Unassigned' }}</dd></div>
     </dl>
+    {% if g.auth_account_id is defined %}<a class="button secondary" href="{{ url_for('workspace.password_settings') }}">Change password</a>{% endif %}
   </section>
 {% endif %}
 {% endif %}

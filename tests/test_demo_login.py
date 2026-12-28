@@ -20,11 +20,11 @@ def test_portal_entry_login_logout_and_session_ownership(build_app):
     assert client.post("/workspace/student/applications/leave").status_code == 401
     assert client.get("/student/login").status_code == 200
     with client.session_transaction() as before:
-        old_csrf = before["demo_csrf"]
+        old_csrf = before["csrf"]
     response = login(client)
     assert response.status_code == 303 and response.location == "/workspace/student"
     with client.session_transaction() as signed_in:
-        assert signed_in["demo_csrf"] != old_csrf and "demo_account_id" in signed_in
+        assert signed_in["csrf"] != old_csrf and "demo_account_id" in signed_in
     with app.app_context():
         account = db.session.scalar(select(DemoAccount).where(DemoAccount.identity_key == "student"))
         secret = app.config["TEST_DEMO_PASSWORDS"]["DEMO-101"]

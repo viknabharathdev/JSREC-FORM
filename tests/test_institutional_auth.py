@@ -1,0 +1,193 @@
+from datetime import date, timedelta
+from secrets import token_urlsafe
+
+import pytest
+from flask_migrate import upgrade
+from sqlalchemy import URL, select, update
+from werkzeug.security import check_password_hash
+
+import jsrec_form
+from jsrec_form.applications import COLLEGE_TIME
+from jsrec_form.auth import utc_now
+from jsrec_form.config import load_config
+from jsrec_form.extensions import db
+from jsrec_form.models import (
+    AcademicYear, Account, AccountSession, Application, AuthEvent, ClassAdvisorAssignment, ClassEnrollment,
+    ClassFolder, Department, DepartmentHod, Faculty, MentorAssignment, MentorGroup, Section, Semester,
+    SemesterSheet, Student, StudentAcademicYear, YearLevel,
+)
+from test_approvals import decide, post, upload_signature
+
+
+@pytest.fixture
+def institution(monkeypatch, tmp_path):
+    monkeypatch.setenv("JSREC_ENV", "production")
+    monkeypatch.setenv("JSREC_DEMO", "1")
+    monkeypatch.setenv("SECRET_KEY", token_urlsafe(40))
+    url = URL.create("sqlite", database=str(tmp_path / "institution.sqlite"))
+    monkeypatch.setattr(jsrec_form, "load_config", lambda: {**load_config(), "SQLALCHEMY_DATABASE_URI": url})
+    app = jsrec_form.create_app()
+    app.config["SIGNATURE_DIRECTORY"] = tmp_path / "signatures"
+    with app.app_context():
+        upgrade()
+        today = utc_now().astimezone(COLLEGE_TIME).date()
+        starts, ends = today - timedelta(days=30), today + timedelta(days=30)
+        year = AcademicYear(name="Synthetic institutional period", starts_on=starts, ends_on=ends)
+        semester = Semester(academic_year=year, name="Semester 1", starts_on=starts, ends_on=ends)
+        department = Department(code="CSE", name="Computing")
+        section = Section(name="A")
+        folder = ClassFolder(name="Synthetic class", academic_year=year, department=department,
+                             year_level=YearLevel(name="Year 1"), section=section)
+        advisor = Faculty(name="Test advisor", staff_code="STAFF-901")
+        hod = Faculty(name="Test HOD", staff_code="STAFF-902")
+        other_hod = Faculty(name="Test HOD replacement", staff_code="STAFF-903")
+        student = Student(name="Test student", registration_number="REG-999")
+        student_year = StudentAcademicYear(student=student, academic_year=year)
+        group = MentorGroup(academic_year=year, mentor=advisor, name="Synthetic mentees")
+        db.session.add_all([folder, hod, group, other_hod, semester])
+        db.session.flush()
+        db.session.add_all([
+            SemesterSheet(student_year=student_year, semester_id=semester.id),
+            ClassEnrollment(student_year=student_year, class_folder_id=folder.id, starts_on=starts),
+            ClassAdvisorAssignment(class_folder=folder, advisor=advisor, starts_on=starts),
+            MentorAssignment(student_year=student_year, mentor_group_id=group.id, starts_on=starts),
+            DepartmentHod(department_id=department.id, faculty=hod),
+        ])
+        db.session.commit()
+    passwords = {code: token_urlsafe(22) for code in ("REG-999", "STAFF-901", "STAFF-902")}
+    runner = app.test_cli_runner()
+    for role, code, params in (
+        ("student", "REG-999", []), ("faculty", "STAFF-901", ["--department", "CSE", "--mentor"]),
+        ("hod", "STAFF-902", ["--department", "CSE"]),
+    ):
+        answer = passwords[code] + "\n"
+        result = runner.invoke(args=["accounts", "create", role, code, *params], input=answer * 2)
+        assert result.exit_code == 0, (result.output, result.exception)
+        assert passwords[code] not in result.output
+    return app, passwords
+
+
+def sign_in(client, role, identifier, password):
+    target = f"/{role}/login"
+    client.get(target)
+    return post(client, target, identifier=identifier, password=password)
+
+
+def unlock(app, identifier):
+    result = app.test_cli_runner().invoke(args=["accounts", "set-active", identifier, "active"])
+    assert result.exit_code == 0, result.output
+
+
+def test_production_provisioning_auth_and_session_revocation(institution):
+    app, passwords = institution
+    assert not app.config["DEMO_ENABLED"] and app.config["SESSION_COOKIE_SECURE"]
+    assert app.test_cli_runner().invoke(args=["demo-init"]).exit_code != 0
+    client = app.test_client()
+    expected = passwords["REG-999"]
+    assert sign_in(client, "student", "REG-999", expected).status_code == 401
+    unlock(app, "REG-999")
+    assert sign_in(client, "student", "DEMO-101", expected).status_code == 401
+    assert sign_in(client, "faculty", "REG-999", expected).status_code == 401
+    with client.session_transaction() as prior:
+        prior_csrf = prior["csrf"]
+    result = sign_in(client, "student", "reg-999", expected)
+    assert result.status_code == 303
+    cookie = result.headers["Set-Cookie"]
+    assert all(flag in cookie for flag in ("__Host-jsrec=", "Secure", "HttpOnly", "SameSite=Lax"))
+    with client.session_transaction() as current:
+        assert current["csrf"] != prior_csrf and "demo_account_id" not in current
+        token = current["account_token"]
+    with app.app_context():
+        account = db.session.scalar(select(Account).where(Account.identifier == "REG-999"))
+        stored = db.session.scalar(select(AccountSession).where(AccountSession.account_id == account.id))
+        assert stored.token_digest != token and check_password_hash(account.password_hash, expected)
+    assert b"Test student" in client.get("/workspace/student?role=hod").data
+    assert client.get("/workspace/faculty").status_code == 404
+    assert client.post("/workspace/logout", data={"csrf": prior_csrf}).status_code == 400
+    stolen = client.get_cookie("__Host-jsrec").value
+    assert post(client, "/workspace/logout").status_code == 303
+    client.set_cookie("__Host-jsrec", stolen)
+    assert client.get("/workspace/student").status_code == 302
+    with app.app_context():
+        assert {"provisioned", "activated", "login_failed", "login", "logout"} <= set(
+            db.session.scalars(select(AuthEvent.action)))
+        assert db.session.scalar(select(AccountSession.revoked_at)) is not None
+
+
+def test_production_password_change_reset_deactivation_and_expiration(institution):
+    app, passwords = institution
+    code = "REG-999"
+    unlock(app, code)
+    client, other = app.test_client(), app.test_client()
+    for browser in (client, other):
+        assert sign_in(browser, "student", code, passwords[code]).status_code == 303
+    new = token_urlsafe(22)
+    assert post(client, "/workspace/account/password", current="incorrect", replacement=new,
+                confirmation=new).status_code == 422
+    assert post(client, "/workspace/account/password", current=passwords[code], replacement=new,
+                confirmation=new).status_code == 303
+    assert client.get("/workspace/student").status_code == 200
+    assert other.get("/workspace/student").status_code == 302
+    with app.app_context():
+        db.session.execute(update(AccountSession).values(expires_at=utc_now() - timedelta(seconds=1)))
+        db.session.commit()
+    assert client.get("/workspace/student").status_code == 302
+    assert sign_in(client, "student", code, new).status_code == 303
+    reset = token_urlsafe(21)
+    runner = app.test_cli_runner()
+    assert runner.invoke(args=["accounts", "reset-password", code], input=(reset + "\n")*2).exit_code == 0
+    assert client.get("/workspace/student").status_code == 302
+    assert sign_in(client, "student", code, new).status_code == 401
+    assert sign_in(client, "student", code, reset).status_code == 303
+    assert runner.invoke(args=["accounts", "set-active", code, "inactive"]).exit_code == 0
+    assert client.get("/workspace/student").status_code == 302
+
+
+def test_production_rate_limit_has_generic_failure_and_retry_after(institution):
+    app, passwords = institution
+    client = app.test_client()
+    unlock(app, "REG-999")
+    unknown = sign_in(client, "student", "REG-100", passwords["REG-999"])
+    assert b"Enter the correct sign-in identifier and password." in unknown.data
+    for _ in range(5):
+        result = sign_in(client, "student", "REG-999", "incorrect")
+        assert result.status_code == 401
+        assert b"Enter the correct sign-in identifier and password." in result.data
+    limited = sign_in(client, "student", "REG-999", passwords["REG-999"])
+    assert limited.status_code == 429 and 1 <= int(limited.headers["Retry-After"]) <= 900
+    assert client.get("/workspace/student").status_code == 302
+
+
+def test_production_workflow_uses_stored_roles_and_department(institution):
+    app, passwords = institution
+    student, staff, hod = [app.test_client() for _ in range(3)]
+    for browser, role, code in ((student, "student", "REG-999"), (staff, "faculty", "STAFF-901"),
+                                (hod, "hod", "STAFF-902")):
+        unlock(app, code)
+        assert sign_in(browser, role, code, passwords[code]).status_code == 303
+    assert upload_signature(staff).status_code == 303
+    assert upload_signature(hod).status_code == 303
+    day = date.today().isoformat()
+    assert post(student, "/workspace/student/applications/leave", from_date=day, to_date=day,
+                description="Synthetic production submission", mentor_informed="yes",
+                advisor_informed="yes", student_id="1234").status_code == 303
+    with app.app_context():
+        application = db.session.scalar(select(Application))
+        identifier, sheet_id = application.id, application.sheet_id
+    assert hod.get(f"/workspace/reviews/hod/{identifier}").status_code == 404
+    assert decide(staff, "mentor", identifier).status_code == 303
+    assert decide(staff, "advisor", identifier).status_code == 303
+    with app.app_context():
+        replacement = db.session.scalar(select(Faculty).where(Faculty.staff_code == "STAFF-903"))
+        db.session.scalar(select(DepartmentHod)).faculty_id = replacement.id
+        db.session.commit()
+    assert hod.get("/workspace/hod/students").status_code == 404
+    assert decide(hod, "hod", identifier).status_code == 303
+    assert student.get(f"/workspace/semester-sheets/{sheet_id}/preview.pdf").mimetype == "application/pdf"
+
+
+def test_production_requires_a_secret(monkeypatch):
+    monkeypatch.setenv("JSREC_ENV", "production")
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    with pytest.raises(ValueError, match="Production requires"):
+        load_config()

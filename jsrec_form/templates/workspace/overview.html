@@ -9,8 +9,8 @@
   <section class="student-welcome"><div><h1>{{ department.name }}</h1><p>{{ g.identity.name }} · Head of Department</p></div></section>
   <section class="student-overview"><h2>Department overview</h2>
     <dl class="student-stats staff-stats">
-      {% for label, count in [('Class folders', total_classes), ('Enrolled students', total_students),
-          ('Pending final approvals', counts.get('pending_hod', 0)), ('Approved', counts.get('approved', 0)), ('Rejected', counts.get('rejected', 0))] %}
+      {% set department_stats = [('Class folders', total_classes), ('Enrolled students', total_students)] if g.identity.current_hod else [] %}
+      {% for label, count in department_stats + [('Pending final approvals', counts.get('pending_hod', 0)), ('Approved', counts.get('approved', 0)), ('Rejected', counts.get('rejected', 0))] %}
         <div class="stat-tile"><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
       {% endfor %}
     </dl>
@@ -28,11 +28,11 @@
         <span>{{ application_stages[application.status] }}</span><span>{{ display_ist(application.decision_at('hod').decided_at) }}</span>
       </div>{% else %}<p class="empty">No final decisions recorded yet.</p>{% endfor %}
     </section>
-    <section class="panel"><div class="section-bar"><h2>Class folders</h2><a href="{{ url_for('workspace.hod_section', page='classes') }}">Browse folders →</a></div>
+    {% if g.identity.current_hod %}<section class="panel"><div class="section-bar"><h2>Class folders</h2><a href="{{ url_for('workspace.hod_section', page='classes') }}">Browse folders →</a></div>
       <div class="folder-grid list-view">{% for folder, count in folders %}
         {{ folder_card(url_for('workspace.class_detail', folder_id=folder.id), folder.name, folder.academic_year.name ~ ' · ' ~ folder.year_level.name ~ ' · ' ~ folder.section.name, count) }}
       {% else %}<p class="empty">No active class folders.</p>{% endfor %}</div>
-    </section>
+    </section>{% endif %}
   </div>
 {% else %}
   <section class="page-intro"><div><h1>{{ titles[page] }}</h1><p>{{ department.name }}</p></div></section>
@@ -92,7 +92,9 @@
     <section class="panel"><h2>Account details</h2><dl class="profile-grid">
       <div><dt>Name</dt><dd>{{ reviewer.name }}</dd></div><div><dt>Staff code</dt><dd>{{ reviewer.staff_code }}</dd></div>
       <div><dt>Department</dt><dd>{{ department.name }}</dd></div><div><dt>Role</dt><dd>Head of Department</dd></div>
-    </dl><a class="button secondary" href="{{ url_for('workspace.signature_settings') }}">Signature Settings</a></section>
+    </dl><div class="actions"><a class="button secondary" href="{{ url_for('workspace.signature_settings') }}">Signature Settings</a>
+      {% if g.auth_account_id is defined %}<a class="button secondary" href="{{ url_for('workspace.password_settings') }}">Change password</a>{% endif %}
+    </div></section>
   {% endif %}
 {% endif %}
 {% endblock %}

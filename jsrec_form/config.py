@@ -8,8 +8,8 @@ from sqlalchemy import URL
 
 def load_config():
     environment = os.getenv("JSREC_ENV", "development")
-    if environment not in {"development", "testing"}:
-        raise ValueError("JSREC_ENV must be development or testing.")
+    if environment not in {"development", "testing", "production"}:
+        raise ValueError("JSREC_ENV must be development, testing, or production.")
 
     allowance = int(os.getenv("JSREC_SEMESTER_ALLOWANCE", "6"))
     if allowance < 0:
@@ -28,7 +28,18 @@ def load_config():
         raise ValueError("JSREC_FINE_MAX_AMOUNT must be positive with up to two decimal places.")
 
     testing = environment == "testing"
-    demo = os.getenv("JSREC_DEMO") == "1"
+    production = environment == "production"
+    demo = not production and os.getenv("JSREC_DEMO") == "1"
+    secret = os.getenv("SECRET_KEY") or None
+    if production and (not secret or len(secret) < 32):
+        raise ValueError("Production requires a private SECRET_KEY of at least 32 characters.")
+    auth_enabled = not demo and bool(secret and len(secret) >= 32)
+    session_minutes = int(os.getenv("JSREC_AUTH_SESSION_MINUTES", "480"))
+    if not 5 <= session_minutes <= 1440:
+        raise ValueError("JSREC_AUTH_SESSION_MINUTES must be between 5 and 1440.")
+    network_attempts = int(os.getenv("JSREC_AUTH_NETWORK_ATTEMPTS", "120"))
+    if not 10 <= network_attempts <= 10000:
+        raise ValueError("JSREC_AUTH_NETWORK_ATTEMPTS must be between 10 and 10000.")
     if testing:
         database_url = "sqlite:///:memory:"
     elif demo:
@@ -51,7 +62,10 @@ def load_config():
         "SEMESTER_ALLOWANCE": allowance,
         "SEMESTER_TYPE_ALLOWANCES": type_limits,
         "FINE_MAX_AMOUNT": Decimal(fine_limit),
-        "SECRET_KEY": os.getenv("SECRET_KEY") or None,
+        "SECRET_KEY": secret,
+        "AUTH_ENABLED": auth_enabled,
+        "AUTH_SESSION_MINUTES": session_minutes,
+        "AUTH_NETWORK_ATTEMPTS": network_attempts,
         "SQLALCHEMY_DATABASE_URI": database_url,
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,
     }

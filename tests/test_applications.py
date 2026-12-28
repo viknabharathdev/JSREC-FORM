@@ -32,7 +32,7 @@ def client(app):
 
 def csrf(client):
     with client.session_transaction() as session:
-        return session["demo_csrf"]
+        return session["csrf"]
 
 
 def send(client, kind="leave", **overrides):

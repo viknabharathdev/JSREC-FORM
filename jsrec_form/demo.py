@@ -1,31 +1,22 @@
 """Opt-in identities and synthetic records for the local workspace."""
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import date
-from secrets import compare_digest, token_urlsafe
+from secrets import token_urlsafe
 
 import click
-from flask import abort, current_app, g, redirect, request, session, url_for
+from flask import current_app, session
 from flask.cli import with_appcontext
 from flask_migrate import upgrade
 from sqlalchemy import select
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .auth import Identity, csrf_token
 from .extensions import db
 from .models import (
     AcademicYear, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, DemoAccount, Department, DepartmentHod,
     Faculty, MentorAssignment, MentorGroup, Section, Semester, SemesterSheet, Student,
     StudentAcademicYear, YearLevel,
 )
-
-
-@dataclass(frozen=True)
-class Identity:
-    name: str
-    workspace: str
-    code: str
-    advisor_department: str | None = None
-    mentor: bool = False
-    hod_staff_code: str | None = None
 
 
 IDENTITIES = {
@@ -47,19 +38,6 @@ def login_code(identity):
     return identity.hod_staff_code if identity.workspace == "hod" else identity.code
 
 
-def csrf_token():
-    if "demo_csrf" not in session:
-        session["demo_csrf"] = token_urlsafe(32)
-    return session["demo_csrf"]
-
-
-def check_csrf():
-    expected = session.get("demo_csrf", "")
-    supplied = request.form.get("csrf", "")
-    if not expected or not compare_digest(expected.encode(), supplied.encode()):
-        abort(400)
-
-
 def authenticate(role, code, password):
     key = next((key for key, identity in IDENTITIES.items()
                 if identity.workspace == role and login_code(identity) == code.upper()), None)
@@ -75,9 +53,7 @@ def authenticate(role, code, password):
     return True
 
 
-def load_identity():
-    if not enabled():
-        abort(404)
+def authenticated_identity():
     account_id = session.get("demo_account_id")
     if isinstance(account_id, int):
         # Keep identity lookup separate from workspace write transactions.
@@ -89,18 +65,9 @@ def load_identity():
                 if identity.workspace == "student":
                     name = connection.scalar(select(Student.name).where(
                         Student.registration_number == identity.code))
-                    if name is None:
-                        session.clear()
-                        abort(404)
-                    identity = replace(identity, name=name)
-                g.identity = identity
-    if "identity" not in g:
-        session.clear()
-        if request.method == "GET" or request.method == "HEAD":
-            return redirect(url_for("pages.home"))
-        abort(401)
-    if request.method == "POST":
-        check_csrf()
+                    return replace(identity, name=name) if name else None
+                return identity
+    return None
 
 
 def provision_demo_accounts(reset=False):

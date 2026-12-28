@@ -1,9 +1,12 @@
+from datetime import timedelta
 from secrets import token_urlsafe
 
-from flask import Flask
+from flask import Flask, request
 from sqlalchemy import event
+from werkzeug.security import generate_password_hash
 
 from . import models  # noqa: F401  (register model metadata for Flask-Migrate)
+from .account_cli import accounts
 from .config import load_config
 from .demo import init_demo
 from .extensions import db, migrate
@@ -19,9 +22,15 @@ def create_app():
     app = Flask(__name__)
     app.config.update(load_config())
 
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     if app.config["DEMO_ENABLED"]:
-        app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
         app.secret_key = app.secret_key or token_urlsafe(32)
+    if app.config["AUTH_ENABLED"]:
+        app.config["AUTH_DUMMY_HASH"] = generate_password_hash(token_urlsafe(32))
+        app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=app.config["AUTH_SESSION_MINUTES"])
+        app.config["SESSION_REFRESH_EACH_REQUEST"] = False
+    if app.config["ENVIRONMENT"] == "production":
+        app.config.update(SESSION_COOKIE_NAME="__Host-jsrec", SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True)
     db.init_app(app)
     with app.app_context():
         if db.engine.dialect.name == "sqlite":
@@ -29,5 +38,14 @@ def create_app():
     migrate.init_app(app, db)
     app.register_blueprint(pages)
     app.register_blueprint(workspace)
-    app.cli.add_command(init_demo)
+    if app.config["ENVIRONMENT"] != "production":
+        app.cli.add_command(init_demo)
+    app.cli.add_command(accounts)
+
+    @app.after_request
+    def private_pages(response):
+        if request.blueprint == "workspace" or request.endpoint == "pages.login":
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
+
     return app

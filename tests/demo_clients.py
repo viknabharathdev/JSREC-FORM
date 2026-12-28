@@ -22,7 +22,7 @@ def login(client, identity="student", *, follow_redirects=False):
     path = f"/{account.workspace}/login"
     assert client.get(path).status_code == 200
     with client.session_transaction() as session:
-        token = session["demo_csrf"]
+        token = session["csrf"]
     return client.post(path, data={
         "csrf": token, "identifier": identifier,
         "password": client.application.config["TEST_DEMO_PASSWORDS"][identifier],

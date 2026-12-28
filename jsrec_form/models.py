@@ -477,6 +477,52 @@ class PaymentVerification(db.Model):
     )
 
 
+class Account(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    identifier = db.Column(db.String(48), nullable=False, unique=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(10), nullable=False)
+    active = db.Column(db.Boolean, nullable=False, server_default=db.false())
+    student_id = db.Column(db.ForeignKey("student.id"), unique=True)
+    faculty_id = db.Column(db.ForeignKey("faculty.id"), unique=True)
+    department_id = db.Column(db.ForeignKey("department.id"))
+    mentor_enabled = db.Column(db.Boolean, nullable=False, server_default=db.false())
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "(role = 'student' AND student_id IS NOT NULL AND faculty_id IS NULL "
+            "AND department_id IS NULL AND mentor_enabled = FALSE) OR "
+            "(role = 'faculty' AND student_id IS NULL AND faculty_id IS NOT NULL) OR "
+            "(role = 'hod' AND student_id IS NULL AND faculty_id IS NOT NULL "
+            "AND department_id IS NOT NULL AND mentor_enabled = FALSE)",
+            name="ck_account_role_profile",
+        ),
+    )
+
+
+class AccountSession(db.Model):
+    token_digest = db.Column(db.String(64), primary_key=True)
+    account_id = db.Column(db.ForeignKey("account.id"), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked_at = db.Column(db.DateTime)
+
+
+class AuthThrottle(db.Model):
+    key = db.Column(db.String(64), primary_key=True)
+    bucket = db.Column(db.Integer, nullable=False)
+    attempts = db.Column(db.Integer, nullable=False)
+
+
+class AuthEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    account_id = db.Column(db.ForeignKey("account.id"), index=True)
+    role = db.Column(db.String(10), nullable=False)
+    action = db.Column(db.String(24), nullable=False)
+    network_key = db.Column(db.String(64))
+    occurred_at = db.Column(db.DateTime, nullable=False)
+
+
 class DemoAccount(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     identity_key = db.Column(db.String(24), nullable=False, unique=True)

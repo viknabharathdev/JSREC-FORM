@@ -25,7 +25,7 @@ def app(monkeypatch):
 
 def post(client, path, **fields):
     with client.session_transaction() as session:
-        csrf = session["demo_csrf"]
+        csrf = session["csrf"]
     return client.post(path, data={"csrf": csrf, **fields}, follow_redirects=True)
 
 

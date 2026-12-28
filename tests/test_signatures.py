@@ -86,7 +86,7 @@ def test_invalid_uploads_sizes_dimensions_and_csrf(unsigned_seeded):
     for name, content in static_fake:
         assert post(client, "/workspace/signature-settings", signature=(BytesIO(content), name)).status_code == 422
     with client.session_transaction() as session:
-        token = session["demo_csrf"]
+        token = session["csrf"]
     # Pass a byte body so the Werkzeug test builder does not spool a temporary
     # WSGI input file for these intentionally oversized requests.
     boundary = "synthetic-signature-test"

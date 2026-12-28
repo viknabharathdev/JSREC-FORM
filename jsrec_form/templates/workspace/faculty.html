@@ -114,7 +114,8 @@
   <section class="panel"><h2>Faculty details</h2><dl class="profile-grid">
     <div><dt>Name</dt><dd>{{ member.name }}</dd></div><div><dt>Staff code</dt><dd>{{ member.staff_code }}</dd></div>
     <div><dt>Responsibilities</dt><dd>{{ 'Class Advisor and Mentor' if roles.advisor and roles.mentor else 'Class Advisor' if roles.advisor else 'Mentor' if roles.mentor else 'No current assignment' }}</dd></div>
-  </dl></section>
+  </dl>{% if g.auth_account_id is defined %}<a class="button secondary" href="{{ url_for('workspace.password_settings') }}">Change password</a>{% endif %}
+  </section>
 {% endif %}
 {% endif %}
 {% endblock %}

@@ -1,6 +1,6 @@
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, make_response, redirect, render_template, request, url_for
 
-from .demo import authenticate, check_csrf, csrf_token, enabled
+from . import auth, demo
 
 
 pages = Blueprint("pages", __name__)
@@ -16,21 +16,33 @@ def home():
 @pages.route("/faculty/login", methods=["GET", "POST"], defaults={"role": "faculty"})
 @pages.route("/hod/login", methods=["GET", "POST"], defaults={"role": "hod"})
 def login(role):
-    if not enabled():
+    demo_mode = demo.enabled()
+    if not demo_mode and not auth.enabled():
         if request.method == "POST":
             abort(404)
         return render_template("login.html", role=role, label=PORTALS[role], available=False)
     error = None
     code = ""
+    retry = None
     if request.method == "POST":
-        check_csrf()
-        code = request.form.get("identifier", "").strip()[:48]
-        if authenticate(role, code, request.form.get("password", "")):
+        auth.check_csrf()
+        entered = request.form.get("identifier", "").strip()
+        code = entered[:48]
+        password = request.form.get("password", "")
+        if demo_mode:
+            signed_in = demo.authenticate(role, entered, password)
+        else:
+            signed_in, retry = auth.authenticate(role, entered, password)
+        if signed_in:
             return redirect(url_for(f"workspace.{role}"), code=303)
-        error = "Enter the correct register number and password." if role == "student" else "Enter the correct staff code and password."
-    response = render_template("login.html", role=role, label=PORTALS[role], available=True,
-                               csrf=csrf_token(), error=error, code=code)
-    return response, 401 if error else 200
+        error = ("Sign-in temporarily unavailable. Try again later." if retry
+                 else "Enter the correct sign-in identifier and password.")
+    response = make_response(render_template("login.html", role=role, label=PORTALS[role], available=True,
+                             csrf=auth.csrf_token(), error=error, code=code, demo=demo_mode),
+                             429 if retry else 401 if error else 200)
+    if retry:
+        response.headers["Retry-After"] = str(retry)
+    return response
 
 
 @pages.get("/health")

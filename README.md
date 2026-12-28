@@ -62,6 +62,23 @@ $env:JSREC_DEMO = "1"
 
 Use `py -3.11` to create the environment if that is the installed interpreter. The bundled `tzdata` dependency provides `Asia/Kolkata` on systems without an IANA timezone database.
 
+## Institutional accounts
+
+An institutional operator configures `JSREC_ENV=production`, MySQL credentials, and a privately generated `SECRET_KEY` of at least 32 characters. Production requires HTTPS for its Secure session cookie. Apply the migrations first. The application verifies accounts against existing student or staff records, and HOD provisioning requires the department's configured HOD assignment.
+
+```sh
+python -m flask --app jsrec_form accounts create student REGISTER_NUMBER
+python -m flask --app jsrec_form accounts create faculty STAFF_CODE --department DEPARTMENT_CODE --mentor
+python -m flask --app jsrec_form accounts create hod HOD_STAFF_CODE --department DEPARTMENT_CODE
+python -m flask --app jsrec_form accounts set-active REGISTER_NUMBER active
+python -m flask --app jsrec_form accounts reset-password REGISTER_NUMBER
+python -m flask --app jsrec_form accounts set-active REGISTER_NUMBER inactive
+```
+
+The CLI prompts for passwords without echoing them. Account creation starts inactive. Activate each account after checking its role and assignment. Faculty permissions to create class folders or mentor groups are granted through the optional staff flags. Existing roster and review access follows saved database assignments. When a department HOD changes, only the configured HOD can read the department directory or resolve unassigned applications. A still-active previous HOD can access reviews explicitly assigned to that account. Deactivation and password resets revoke open sessions.
+
+Production disables synthetic login and demo initialization. Sessions expire after eight hours by default. `JSREC_AUTH_SESSION_MINUTES` configures the lifetime. Sign-in attempts are limited to five per identifier and 120 per client address per 15-minute window by default. `JSREC_AUTH_NETWORK_ATTEMPTS` adjusts the client-address limit. An institutional operator must configure a trusted proxy boundary if running behind a reverse proxy and must verify recovery requests before resetting credentials. Migration 0011 preserves institutional accounts and authentication audit history by blocking downgrade once records exist.
+
 Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. The student can submit Leave and OD entries on the active semester sheet when a mentor and class advisor are assigned. `JSREC_SEMESTER_ALLOWANCE` defaults to six combined entries per semester. Each application uses one entry regardless of duration. Requests start at Pending Mentor Approval. Use the mentor, class advisor, and HOD inboxes to review them in order. Students can follow each decision and its remarks in the application timeline.
 
 Approvals stay with the reviewers recorded for the application. CP-004 applications keep their saved mentor and advisor. Migration 0004 recovers their class when enrollment history identifies it unambiguously. If an application reaches HOD review without a saved HOD, the currently configured HOD for the saved class's department must confirm the assignment in **Resolve unassigned reviews** and enter a reason. Applications without a known class or a configured HOD remain blocked. Migration 0009 preserves the assignment and reason in append-only history and blocks downgrade once a resolution exists. Decision times are stored in UTC and shown in IST. Migration 0004 requires permission to create database triggers, and downgrade is blocked after any approval decision is recorded.
@@ -80,7 +97,7 @@ In **Signature Settings**, demo faculty and HODs can upload or replace a synthet
 
 **Approve & Sign** records the reviewer's current image version and the actual UTC decision time together. Approval requires explicit confirmation and an active image. Replacing the image preserves previous signed records. Prior unsigned approvals keep their original timestamps and are labeled as legacy. Semester previews display separate Leave and On-Duty sections, with IST approval dates and the saved signature in the respective reviewer cell.
 
-These are electronic signature image representations for synthetic demo identities. Certificate-based signing and production enrollment are outside this demo. Migration 0006 preserves unsigned approvals and prevents downgrade after signature versions have been stored.
+Signature Settings associates the image with the authenticated faculty or HOD account. These electronic signature images carry no certificate-based verification. Migration 0006 preserves unsigned approvals and prevents downgrade after signature versions have been stored.
 
 ## Official semester PDF
 
@@ -116,7 +133,7 @@ Assignment dates use an inclusive start and an exclusive end. A null end represe
 | CP-008.2 | Faculty portal frontend redesign | Implemented |
 | CP-008.3 | HOD portal frontend redesign | Implemented |
 | CP-009 | Advisor-controlled student PDF downloads | Implemented |
-| CP-010 | Authentication and role-based authorization | Pending |
+| CP-010 | Authentication and role-based authorization | Implemented |
 | CP-011 | Integration testing, security hardening, and final development verification | Pending |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

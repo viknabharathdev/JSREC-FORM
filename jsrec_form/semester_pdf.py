@@ -292,21 +292,22 @@ def _application_row(canvas, layout, bounds, app, number, continuation, overflow
         _signature(canvas, approval, column, top, bottom)
 
 
-def _page_marks(canvas, page_number, preview):
+def _page_marks(canvas, page_number, preview, synthetic):
     _fixed(canvas, str(page_number), 568, 758, 9)
     if preview:
         canvas.setFillColorRGB(.52, .12, .12)
-        _fixed(canvas, "NON-FINAL SYNTHETIC PREVIEW - NOT FOR SUBMISSION", 306, 44, 11,
+        label = "NON-FINAL SYNTHETIC PREVIEW" if synthetic else "NON-FINAL PREVIEW"
+        _fixed(canvas, f"{label} - NOT FOR SUBMISSION", 306, 44, 11,
                centered=True, bold=True)
-        _fixed(canvas, "NON-FINAL SYNTHETIC PREVIEW", 306, 758, 10, centered=True, bold=True)
+        _fixed(canvas, label, 306, 758, 10, centered=True, bold=True)
         canvas.setFillColorRGB(0, 0, 0)
 
 
-def _appendix(writer, overflow, preview):
+def _appendix(writer, overflow, preview, synthetic):
     for index, (_, entries) in enumerate(overflow.pages, overflow.table_pages + 1):
         output = BytesIO()
         canvas = Canvas(output, pagesize=PAGE_SIZE)
-        _page_marks(canvas, index, preview)
+        _page_marks(canvas, index, preview, synthetic)
         _fixed(canvas, "JAI SHRIRAM ENGINEERING COLLEGE", 306, 85, 13, centered=True, bold=True)
         _fixed(canvas, "SEMESTER SHEET - EXTENDED TEXT", 306, 108, 13, centered=True, bold=True)
         top = 140
@@ -321,7 +322,7 @@ def _appendix(writer, overflow, preview):
         writer.add_page(PdfReader(output).pages[0])
 
 
-def _generate(document, preview):
+def _generate(document, preview, synthetic):
     _fonts()
     template = TEMPLATE.read_bytes()
     encountered = {kind: [row for row in document.rows if row.kind == kind] for kind in LAYOUTS}
@@ -338,7 +339,7 @@ def _generate(document, preview):
         page = _background(writer, template, layout, index > 0)
         drawing = BytesIO()
         canvas = Canvas(drawing, pagesize=PAGE_SIZE)
-        _page_marks(canvas, page_number, preview)
+        _page_marks(canvas, page_number, preview, synthetic)
         _academic_fields(canvas, document.details, layout, overflow)
         if index:
             _fixed(canvas, f"{layout.title.upper()} CONTINUATION {index}",
@@ -347,18 +348,18 @@ def _generate(document, preview):
             _application_row(canvas, layout, bounds, row, index*6+slot, index > 0, overflow)
         canvas.save()
         page.merge_page(PdfReader(drawing).pages[0])
-    _appendix(writer, overflow, preview)
+    _appendix(writer, overflow, preview, synthetic)
     output = BytesIO()
     writer.write(output)
     return output.getvalue()
 
 
-def generate_semester_pdf(document, *, preview=True):
+def generate_semester_pdf(document, *, preview=True, synthetic=True):
     """Generate one document in memory from immutable, verified print inputs."""
     try:
         # ReportLab's TrueType registry and shaping state are process-wide.
         with COMPOSITION_LOCK:
-            return _generate(document, preview)
+            return _generate(document, preview, synthetic)
     except (OSError, PdfReadError, IndexError, ValueError) as error:
         if isinstance(error, SemesterDocumentError):
             raise

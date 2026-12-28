@@ -90,7 +90,7 @@ def post(client, path, **fields):
         if match:
             fields["signature_version_id"] = match.group(1).decode()
     with client.session_transaction() as session:
-        token = session["demo_csrf"]
+        token = session["csrf"]
     return client.post(path, data={"csrf": token, **fields})
 
 

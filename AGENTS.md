@@ -22,7 +22,7 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 
 ## Roles, assignments, and approvals
 
-- Keep demo accounts isolated to development and testing. Seed separate randomly generated passwords, store hashes, and resolve roles and ownership server-side from the authenticated session. Keep identity switching out of the workspaces. Production authentication remains CP-010.
+- Keep demo accounts isolated to development and testing. Seed separate randomly generated passwords and store only hashes. Production accounts are provisioned through the institutional CLI and bound to verified student or staff profiles. Resolve roles, grants, and resource ownership server-side. Keep identity switching and public account registration out of the workspaces.
 
 - Account types are Student, Faculty, and HOD. Faculty may serve as mentor, class advisor, or both.
 - Enforce Student → Mentor → Class Advisor → HOD in sequence. Mentor approval sends the request to the advisor. Advisor approval sends it to the HOD, who makes the final decision. Require a reason for every rejection, preserve the entire decision history, and prevent skipped stages or duplicate actions.
