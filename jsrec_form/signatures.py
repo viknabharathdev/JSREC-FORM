@@ -84,7 +84,10 @@ def private_path(key):
 def read_signature(version):
     try:
         path = private_path(version.storage_key)
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if path.is_symlink():
+            raise OSError("Unexpected signature link")
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                             | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
         with os.fdopen(descriptor, "rb") as stored:
             data = stored.read(MAX_NORMALIZED_BYTES + 1)
     except OSError:
@@ -105,7 +108,7 @@ def replace_signature(reviewer_id, data):
     created = False
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
         created = True
         with os.fdopen(descriptor, "wb") as image_file:
             image_file.write(data)

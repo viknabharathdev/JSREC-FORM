@@ -2,7 +2,7 @@
 {% from "workspace/components.html" import fine_summary, csrf_field with context %}
 {% block page_title %}Fine payment{% endblock %}
 {% block crumbs %}
-<a href="{{ url_for('workspace.student') ~ '#fines' if student_view else url_for('workspace.payment_inbox', stage=fine.stage) }}">Fines and payments</a>
+<a href="{{ url_for('workspace.student_section', page='payments') if student_view else url_for('workspace.payment_inbox', stage=fine.stage) }}">Fines and payments</a>
 <span aria-current="page">Payment details</span>
 {% endblock %}
 {% block workspace %}

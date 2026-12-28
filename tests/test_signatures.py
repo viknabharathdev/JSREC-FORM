@@ -11,6 +11,8 @@ from PIL import Image
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError
 
+from demo_clients import login, restore_demo_accounts
+
 from jsrec_form.applications import display_ist
 from jsrec_form.extensions import db
 from jsrec_form.models import Application, ApprovalDecision, Faculty, SemesterSheet, SignatureVersion, Student
@@ -171,7 +173,7 @@ def test_signed_sequence_keeps_versions_and_immutable_times(seeded):
     assert client.get(own_image(mentor_id)).status_code == 404
     details = client.get(f"/workspace/student/applications/{identifier}").data
     assert timestamp.encode() in details and details.count(b">Signed</span>") == 3
-    sheet = client.get("/workspace/student").data
+    sheet = client.get("/workspace/student/semester").data
     assert b"Leave Details" in sheet and b"On-Duty Details" in sheet
     assert sheet.count(b'class="cell-signature"') == 3
     for stage in ("mentor", "advisor", "hod"):
@@ -221,7 +223,7 @@ def test_fine_and_payment_never_sign_and_rejected_row_keeps_earlier_signature(se
     assert decide(client, "mentor", identifier).status_code == 303
     assert decide(client, "advisor", identifier, "reject", "Synthetic rejection").status_code == 303
     switch(client, "student")
-    sheet = client.get("/workspace/student").data
+    sheet = client.get("/workspace/student/semester").data
     assert b">Rejected</span>" in sheet and sheet.count(b'class="cell-signature"') == 1
     assert client.get(image_url(identifier, "mentor")).status_code == 200
     assert client.get(image_url(identifier, "advisor")).status_code == 404
@@ -249,6 +251,8 @@ def test_legacy_unsigned_approval_preserved_across_migration(unsigned_seeded):
         with pytest.raises(DBAPIError):
             db.session.execute(update(ApprovalDecision).values(remarks="Edited legacy history"))
         db.session.rollback()
+    restore_demo_accounts(app)
+    assert login(client).status_code == 303
     assert b"Legacy unsigned approval" in client.get(f"/workspace/student/applications/{identifier}").data
     assert client.get(image_url(identifier, "mentor")).status_code == 404
     switch(client, "faculty")
@@ -267,7 +271,7 @@ def test_concurrent_signed_approvals_record_exactly_one_version(seeded):
 
     def approve(_index):
         client = app.test_client()
-        assert client.get("/workspace/student").status_code == 200
+        assert login(client).status_code == 303
         switch(client, "faculty")
         barrier.wait(timeout=10)
         return post(client, review_url("mentor", identifier), decision="approve",

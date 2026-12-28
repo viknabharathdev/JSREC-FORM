@@ -4,7 +4,7 @@ Leave and On-Duty semester records for Jai Shriram Engineering College.
 
 ## Local development
 
-Run these commands from the repository root with Python 3.12.
+Run these commands from the repository root with Python 3.12 or a supported Python 3.11 installation.
 
 ```sh
 python3.12 -m venv .venv
@@ -35,7 +35,32 @@ JSREC_DEMO=1 python -m flask --app jsrec_form demo-init
 JSREC_DEMO=1 python -m flask --app jsrec_form run
 ```
 
-Open `/workspace/` and use **Demo identity** to switch between the synthetic student, faculty, mentor, and HOD identities. Development demo mode uses its own SQLite file under the Flask instance directory. The demo routes require the opt-in flag and a development or testing environment. Use synthetic student names and register numbers starting with `DEMO-`.
+Open `http://127.0.0.1:5000/` and choose a sign-in portal. The initializer prints a separate random password for each synthetic account and stores only hashes. Save the displayed passwords. Use `demo-init --reset-passwords` to issue replacements and invalidate existing sessions without resetting workspace records.
+
+| Portal | Demo identifier | Assignment |
+| --- | --- | --- |
+| Student Login | `DEMO-101` | Student |
+| Faculty Login | `DEMO-F1` | Mentor and class advisor for the sample student |
+| Faculty Login | `DEMO-F2` | Additional mentor account |
+| HOD Login | `DEMO-H1` | Head of Computing |
+| HOD Login | `DEMO-H2` | Head of Electronics |
+
+Development demo mode uses the existing SQLite file in the Flask instance directory. Demo sign-in and workspaces require the opt-in flag and a development or testing environment. Use synthetic records and signatures. Use **Signature Settings** in each staff account to upload a synthetic image before trying Approve & Sign.
+
+### Windows PowerShell
+
+```powershell
+git switch development/jsrec-form-v1
+git pull --ff-only
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:JSREC_ENV = "development"
+$env:JSREC_DEMO = "1"
+.\.venv\Scripts\python.exe -m flask --app jsrec_form demo-init
+.\.venv\Scripts\python.exe -m flask --app jsrec_form run
+```
+
+Use `py -3.11` to create the environment if that is the installed interpreter. The bundled `tzdata` dependency provides `Asia/Kolkata` on systems without an IANA timezone database.
 
 Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. Dashboards show semester sheets and PDF permission status from the database. The student can submit Leave and OD entries on the active semester sheet when a mentor and class advisor are assigned. `JSREC_SEMESTER_ALLOWANCE` defaults to six combined entries per semester. Each application uses one entry regardless of duration. Requests start at Pending Mentor Approval. Use the mentor, class advisor, and HOD inboxes to review them in order. Students can follow each decision and its remarks in the application timeline. Authorized synthetic semester previews are available now. Final download controls remain scheduled for CP-009.
 
@@ -85,6 +110,9 @@ Assignment dates use an inclusive start and an exclusive end. A null end represe
 | CP-006 | Fines, payment verification, and official branding | Implemented |
 | CP-007 | Electronic signatures and immutable approval dates | Implemented |
 | CP-008 | Semester sheet automation and PDF generation | Implemented |
+| CP-008.1 | Student portal redesign and isolated demo sign-in | Implemented |
+| CP-008.2 | Faculty portal frontend redesign | Planned |
+| CP-008.3 | HOD portal frontend redesign | Planned |
 | CP-009 | Advisor-controlled student PDF downloads | Pending |
 | CP-010 | Authentication and role-based authorization | Pending |
 | CP-011 | Integration testing, security hardening, and final development verification | Pending |

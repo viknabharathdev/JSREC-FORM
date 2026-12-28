@@ -11,6 +11,8 @@ from sqlalchemy import Date, DateTime, URL, bindparam, delete, func, select, tex
 from sqlalchemy.exc import DBAPIError
 
 import jsrec_form
+from demo_clients import initialize_demo, login, restore_demo_accounts
+
 from jsrec_form.applications import COLLEGE_TIME, display_ist
 from jsrec_form.config import load_config
 from jsrec_form.demo import seed_hods
@@ -34,8 +36,7 @@ def build_app(monkeypatch, tmp_path):
             monkeypatch.setattr("jsrec_form.demo.upgrade", lambda: upgrade(revision="0003"))
         app = jsrec_form.create_app()
         app.config["SIGNATURE_DIRECTORY"] = tmp_path / "signatures"
-        seed = app.test_cli_runner().invoke(args=["demo-init"])
-        assert seed.exit_code == 0, seed.output
+        initialize_demo(app)
         return app
     return build
 
@@ -44,7 +45,7 @@ def build_app(monkeypatch, tmp_path):
 def unsigned_seeded(build_app):
     app = build_app()
     client = app.test_client()
-    assert client.get("/workspace/student").status_code == 200
+    assert login(client).status_code == 303
     day = datetime.now(COLLEGE_TIME).date().isoformat()
     response = post(client, "/workspace/student/applications/leave", from_date=day, to_date=day,
                     description="Synthetic approval request", mentor_informed="no", advisor_informed="yes")
@@ -69,7 +70,7 @@ def upload_signature(client, color="navy", filename="synthetic.png", format="PNG
 
 
 def enroll_test_signatures(client):
-    assert client.get("/workspace/student").status_code == 200
+    assert login(client).status_code == 303
     for index, role in enumerate(("faculty", "mentor", "hod", "hod-ece")):
         switch(client, role)
         assert upload_signature(client, ["navy", "green", "black", "purple"][index]).status_code == 303
@@ -94,7 +95,7 @@ def post(client, path, **fields):
 
 
 def switch(client, identity):
-    assert post(client, "/workspace/identity", identity=identity).status_code == 303
+    assert login(client, identity).status_code == 303
 
 
 def review_url(stage, identifier):
@@ -294,7 +295,7 @@ def test_concurrent_approval_and_rejection_record_one_decision(seeded):
 
     def compete(choice):
         client = app.test_client()
-        assert client.get("/workspace/student").status_code == 200
+        assert login(client).status_code == 303
         switch(client, "faculty")
         barrier.wait(timeout=10)
         return decide(client, "mentor", identifier, choice, "Synthetic decision").status_code
@@ -348,6 +349,7 @@ def test_legacy_application_migration_and_safe_downgrade(build_app):
         db.session.remove()
         upgrade()
         seed_hods()
+    restore_demo_accounts(app)
     client = app.test_client()
     enroll_test_signatures(client)
     switch(client, "faculty")

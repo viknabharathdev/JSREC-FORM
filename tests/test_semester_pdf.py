@@ -8,6 +8,8 @@ from PIL import Image
 from pypdf import PdfReader
 from sqlalchemy import select, text
 
+from demo_clients import login, restore_demo_accounts
+
 from jsrec_form.applications import COLLEGE_TIME
 from jsrec_form.config import load_config
 from jsrec_form.extensions import db
@@ -64,7 +66,9 @@ def test_empty_official_sheet_keeps_both_vector_pages_and_dynamic_fields(build_a
         sheet.student_year.student.name = "Zoë Núñez மாணவி"
         db.session.add(SemesterNumber(semester_id=sheet.semester_id, year_level_id=folder.year_level_id, number=6))
         db.session.commit()
-    pdf = read_pdf(app.test_client(), identifier)
+    client = app.test_client()
+    assert login(client).status_code == 303
+    pdf = read_pdf(client, identifier)
     assert len(pdf.pages) == 2
     for page, heading in zip(pdf.pages, ("LEAVE DETAILS", "ON-DUTY DETAILS"), strict=True):
         values = page.extract_text()
@@ -189,6 +193,8 @@ def test_legacy_approval_appears_unsigned_without_signature_image(unsigned_seede
                            {"identifier": identifier})
         db.session.commit()
         upgrade()
+    restore_demo_accounts(app)
+    assert login(client).status_code == 303
     pdf = read_pdf(client, sheet_id(app))
     assert "LEGACY UNSIGNED APPROVAL" in pdf.pages[0].extract_text()
     assert len(pdf.pages[0].images) == 1  # institutional logo only

@@ -1,90 +1,154 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import sheets, fine_summary with context %}
+{% from "workspace/components.html" import sheets, fine_summary, approval_timeline with context %}
+{% set titles = {'dashboard':'Student dashboard', 'apply':'Apply Leave / OD', 'applications':'My Applications',
+                 'payments':'Fines & Payments', 'semester':'Semester Record', 'profile':'Profile'} %}
 {% block styles %}
   {{ super() }}
-  <script defer src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"
-          integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
-          crossorigin="anonymous"></script>
-  <script defer src="{{ url_for('static', filename='applications.js') }}"></script>
+  {% if student_page in ('dashboard', 'apply') %}
+    <script defer src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+            crossorigin="anonymous"></script>
+    <script defer src="{{ url_for('static', filename='applications.js') }}"></script>
+  {% endif %}
 {% endblock %}
-{% block page_title %}Student dashboard{% endblock %}
-{% block crumbs %}<span aria-current="page">Student dashboard</span>{% endblock %}
-{% block workspace %}
-<section class="page-intro">
-  <div><h1>Student dashboard</h1><p>{{ profile.name }} · {{ profile.registration_number }}</p></div>
-</section>
-<div class="bento">
-  <section class="panel">
-    <h2>Academic profile</h2>
-    {% if enrollment %}
-      {% set folder = enrollment.class_folder %}
-      <p>{{ folder.department.name }}<br>{{ folder.year_level.name }} · {{ folder.section.name }} · {{ folder.academic_year.name }}</p>
-    {% else %}<p class="empty">No current class enrollment.</p>{% endif %}
-    <dl class="profile-grid">
-      <div><dt>Class advisor</dt><dd>{{ advisor.name if advisor else 'Unassigned' }}</dd></div>
-      <div><dt>Mentor</dt><dd>{{ mentor.name if mentor else 'Unassigned' }}</dd></div>
-    </dl>
-  </section>
-  <section class="panel">
-    <h2>Applications</h2>
-    {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
-    {% if allowance_by_kind is not none %}
-      {% for kind, (limit, used_by_kind) in allowance_by_kind.items() %}
-      <p class="allowance"><strong>{{ [0, limit - used_by_kind]|max }}</strong> {{ 'Leave' if kind == 'leave' else 'OD' }} remaining · {{ used_by_kind }} of {{ limit }} used in {{ sheet.semester.name }}</p>
-      {% endfor %}
-    {% elif sheet %}
-      <p class="allowance"><strong>{{ remaining }}</strong> remaining · {{ used }} of {{ allowance }} entries used in {{ sheet.semester.name }}</p>
-      <p class="empty">Provisional allowance shared by Leave and OD.</p>
-    {% else %}
-      <p class="empty">The allowance is available when you have an active semester sheet.</p>
-    {% endif %}
-    <div class="actions">
-      {% for kind, label in application_kinds.items() %}
-        <button type="button" class="button primary" data-bs-toggle="modal" data-bs-target="#apply-{{ kind }}"
-                {% if not available or (allowance_by_kind[kind][1] >= allowance_by_kind[kind][0] if allowance_by_kind else not remaining) %}disabled{% endif %}>Apply for {{ 'leave' if kind == 'leave' else 'OD' }}</button>
-      {% endfor %}
+{% block page_title %}{{ titles[student_page] }}{% endblock %}
+{% block crumbs %}<span aria-current="page">{{ titles[student_page] }}</span>{% endblock %}
+
+{% macro allowance_summary() %}
+  {% if allowance_by_kind is not none %}
+    {% for kind, (limit, used_by_kind) in allowance_by_kind.items() %}
+      <p class="allowance"><strong>{{ [0, limit - used_by_kind]|max }}</strong> {{ 'Leave' if kind == 'leave' else 'OD' }} remaining · {{ used_by_kind }} of {{ limit }} used</p>
+    {% endfor %}
+  {% elif sheet %}
+    <p class="allowance"><strong>{{ remaining }}</strong> remaining · {{ used }} of {{ allowance }} entries used</p>
+  {% else %}
+    <p class="empty">Your allowance will appear when you have an active semester record.</p>
+  {% endif %}
+{% endmacro %}
+
+{% macro actions() %}
+<div class="actions application-actions">
+  {% for kind in ('leave', 'od') %}
+    <button type="button" class="button {{ 'primary' if kind == 'leave' else 'secondary' }}"
+            data-bs-toggle="modal" data-bs-target="#apply-{{ kind }}"
+            {% if not available or (allowance_by_kind[kind][1] >= allowance_by_kind[kind][0] if allowance_by_kind else not remaining) %}disabled{% endif %}>
+      Apply for {{ 'leave' if kind == 'leave' else 'OD' }}
+    </button>
+  {% endfor %}
+</div>
+{% if not available %}<p class="empty">An active semester sheet, class enrollment, mentor, and class advisor are required.</p>{% endif %}
+{% endmacro %}
+
+{% macro application_list(items) %}
+{% if items %}
+<div class="student-application-list">
+  {% for app in items %}
+    <div class="student-application-row">
+      <div><a href="{{ url_for('workspace.application_detail', application_id=app.id) }}">{{ application_kinds[app.kind] }} #{{ app.id }}</a>
+        <p class="portal-muted">{{ app.from_date.strftime('%d %b %Y') }}{% if app.to_date != app.from_date %} – {{ app.to_date.strftime('%d %b %Y') }}{% endif %}</p>
+      </div>
+      <span class="badge-status {{ 'positive' if app.status == 'approved' else 'danger' if app.status == 'rejected' else 'pending-status' }}">{{ application_stages[app.status] }}</span>
     </div>
-    {% if not available %}<p class="empty">An active semester sheet, class enrollment, mentor, and class advisor are required.</p>{% endif %}
-    <dl class="application-counts" aria-label="Application totals across all semesters">
-      {% for key, label in [('total','Total submitted'), ('leave','Leave'), ('od','OD'),
-                           ('pending','Pending'), ('approved','Approved'), ('rejected','Rejected')] %}
-        <div><dt>{{ label }}</dt><dd>{{ counts[key] }}</dd></div>
-      {% endfor %}
-    </dl>
+  {% endfor %}
+</div>
+{% else %}<p class="empty">You have no submitted applications yet.</p>{% endif %}
+{% endmacro %}
+
+{% block workspace %}
+{% set folder = enrollment.class_folder if enrollment else none %}
+{% if student_page == 'dashboard' %}
+<section class="student-welcome">
+  <div>
+    <h1>Welcome, {{ profile.name }}</h1>
+    <p>{{ profile.registration_number }}{% if folder %} · {{ folder.department.name }}{% endif %}</p>
+  </div>
+  {% if sheet %}<span class="student-term">{{ sheet.semester.name }} · {{ sheet.semester.academic_year.name }}</span>{% endif %}
+</section>
+<section class="student-overview" aria-labelledby="overview-heading">
+  <h2 id="overview-heading">Application overview</h2>
+  <dl class="student-stats">
+    {% for key, label in [('total','Total submitted'), ('pending','Pending'), ('approved','Approved'), ('rejected','Rejected'), ('leave','Leave'), ('od','OD')] %}
+      <div class="stat-tile stat-{{ key }}"><dt>{{ label }}</dt><dd>{{ counts[key] }}</dd></div>
+    {% endfor %}
+  </dl>
+</section>
+<div class="student-bento">
+  <section class="panel student-allowance">
+    <h2>Semester allowance</h2>
+    {{ allowance_summary() }}
+    {{ actions() }}
   </section>
-  <section class="panel wide" id="fines">
-    <h2>Fines and payments</h2>
+  <section class="panel student-payments">
+    <h2>Fines &amp; Payments</h2>
+    <dl class="profile-grid"><div><dt>Outstanding fines</dt><dd>₹{{ "{:,.2f}".format(outstanding) }}</dd></div><div><dt>Verified paid</dt><dd>₹{{ "{:,.2f}".format(paid) }}</dd></div></dl>
+    <a class="portal-text-link" href="{{ url_for('workspace.student_section', page='payments') }}">View payments →</a>
+  </section>
+  <section class="panel student-record-summary">
+    <h2>Semester Record</h2>
+    {% if sheet %}
+      <p>{{ sheet.semester.name }} · {{ sheet.semester.academic_year.name }}</p>
+      <p><span class="badge-status">PDF permission {{ 'enabled' if sheet.download_enabled else 'disabled' }}</span></p>
+    {% else %}<p class="empty">No active semester record.</p>{% endif %}
+    <a class="portal-text-link" href="{{ url_for('workspace.student_section', page='semester') }}">Open semester record →</a>
+  </section>
+  <section class="panel student-recent">
+    <div class="section-bar"><h2>Recent applications</h2><a class="portal-text-link" href="{{ url_for('workspace.student_section', page='applications') }}">View all →</a></div>
+    {{ application_list(recent) }}
+  </section>
+  {% if recent %}
+  <div class="student-tracking">
+    <p class="tracking-label">Latest application · <a href="{{ url_for('workspace.application_detail', application_id=recent[0].id) }}">{{ application_kinds[recent[0].kind] }} #{{ recent[0].id }}</a></p>
+    {{ approval_timeline(recent[0]) }}
+  </div>
+  {% endif %}
+</div>
+{% else %}
+<header class="student-page-heading"><h1>{{ titles[student_page] }}</h1></header>
+{% if student_page == 'apply' %}
+  <section class="panel"><h2>Semester allowance</h2>{{ allowance_summary() }}
+    {% if error and (not open_dialog or not available) %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  </section>
+  <section class="panel"><h2>Start an application</h2><p>Submitted requests go to your assigned mentor first.</p>{{ actions() }}</section>
+{% elif student_page == 'applications' %}
+  <section class="panel"><h2>Application history</h2>{{ application_list(history) }}</section>
+{% elif student_page == 'payments' %}
+  <section class="panel">
+    <h2>Payment summary</h2>
     <dl class="profile-grid">
       <div><dt>Outstanding fines</dt><dd>₹{{ "{:,.2f}".format(outstanding) }}</dd></div>
       <div><dt>Verified paid</dt><dd>₹{{ "{:,.2f}".format(paid) }}</dd></div>
     </dl>
+  </section>
+  <section class="panel"><h2>Fine records</h2>
     {% for fine in fines %}
-    {{ fine_summary(fine) }}
-    <a href="{{ url_for('workspace.student_fine', fine_id=fine.id) }}" class="button secondary">
-      {{ 'Record payment' if fine.status == 'outstanding' else 'Payment details' }}
-    </a>
+      {{ fine_summary(fine) }}
+      <a href="{{ url_for('workspace.student_fine', fine_id=fine.id) }}" class="button secondary">
+        {{ 'Record payment' if fine.status == 'outstanding' else 'Payment details' }}
+      </a>
     {% else %}<p class="empty">No fines have been assigned.</p>{% endfor %}
   </section>
-  <section class="panel wide">
-    <h2>Recent applications</h2>
-    {% if recent %}
-    <div class="data-list">
-      {% for app in recent %}<div class="data-row">
-        <a href="{{ url_for('workspace.application_detail', application_id=app.id) }}">{{ application_kinds[app.kind] }} #{{ app.id }}</a>
-        <span>{{ display_ist(app.submitted_at) }}</span>
-        <span class="badge-status">{{ application_stages[app.status] }}</span>
-      </div>{% endfor %}
-    </div>
-    {% else %}<p class="empty">You have no submitted applications yet.</p>{% endif %}
-  </section>
-  <section class="panel wide">
-    <h2>Semester sheet preview</h2>
+{% elif student_page == 'semester' %}
+  <section class="panel"><h2>Semester sheet preview</h2>
     {% for record in records %}<h3>{{ record.academic_year.name }}</h3>{{ sheets(record, link_applications=true) }}
     {% else %}<p class="empty">No academic records yet.</p>{% endfor %}
-    <p class="empty">Final PDF download controls are scheduled for CP-009.</p>
+    <p class="empty">Final PDF downloads are unavailable in this checkpoint.</p>
   </section>
-</div>
-{% if available %}
+{% elif student_page == 'profile' %}
+  <section class="panel"><h2>Student details</h2>
+    <dl class="profile-grid">
+      <div><dt>Student name</dt><dd>{{ profile.name }}</dd></div>
+      <div><dt>Register number</dt><dd>{{ profile.registration_number }}</dd></div>
+      {% if folder %}
+        <div><dt>Department</dt><dd>{{ folder.department.name }}</dd></div>
+        <div><dt>Year and section</dt><dd>{{ folder.year_level.name }} · {{ folder.section.name }}</dd></div>
+      {% endif %}
+      <div><dt>Class advisor</dt><dd>{{ advisor.name if advisor else 'Unassigned' }}</dd></div>
+      <div><dt>Mentor</dt><dd>{{ mentor.name if mentor else 'Unassigned' }}</dd></div>
+    </dl>
+  </section>
+{% endif %}
+{% endif %}
+{% if available and student_page in ('dashboard', 'apply') %}
   {% for kind, label in application_kinds.items() %}
     {% include "workspace/application_modal.html" %}
   {% endfor %}

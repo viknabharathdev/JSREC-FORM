@@ -4,6 +4,8 @@ import pytest
 from flask_migrate import upgrade
 from sqlalchemy import select
 
+from demo_clients import initialize_demo, login
+
 from jsrec_form import create_app
 from jsrec_form.extensions import db
 from jsrec_form.models import (
@@ -17,8 +19,7 @@ def app(monkeypatch):
     monkeypatch.setenv("JSREC_DEMO", "1")
     monkeypatch.setenv("JSREC_ENV", "testing")
     app = create_app()
-    seed = app.test_cli_runner().invoke(args=["demo-init"])
-    assert seed.exit_code == 0, seed.output
+    initialize_demo(app)
     return app
 
 
@@ -29,12 +30,12 @@ def post(client, path, **fields):
 
 
 def switch(client, identity):
-    assert client.get("/workspace/student").status_code in {200, 404}
-    return post(client, "/workspace/identity", identity=identity)
+    return login(client, identity, follow_redirects=True)
 
 
 def test_role_dashboards_and_scope(app):
     client = app.test_client()
+    assert login(client).status_code == 303
     assert b"Avery Rao" in client.get("/workspace/student").data
     assert b"PDF permission disabled" in client.get("/workspace/student").data
     assert client.get("/workspace/faculty").status_code == 404
@@ -63,10 +64,11 @@ def test_role_dashboards_and_scope(app):
 
 def test_demo_opt_in_and_identity_validation(app, monkeypatch):
     client = app.test_client()
+    assert login(client).status_code == 303
     assert client.get("/workspace/student?student_id=3").status_code == 200
     assert b"Avery Rao" in client.get("/workspace/student?student_id=3").data
-    assert client.post("/workspace/identity", data={"identity": "hod"}).status_code == 400
-    assert post(client, "/workspace/identity", identity="arbitrary-role").status_code == 400
+    assert client.post("/workspace/identity", data={"identity": "hod"}).status_code == 404
+    assert post(client, "/workspace/identity", identity="arbitrary-role").status_code == 404
     app.config["ENVIRONMENT"] = "production"
     assert client.get("/workspace/student").status_code == 404
     monkeypatch.delenv("JSREC_DEMO")
@@ -138,8 +140,7 @@ def test_cp002_mentor_data_survives_migration(monkeypatch):
     monkeypatch.setenv("JSREC_ENV", "testing")
     monkeypatch.setattr("jsrec_form.demo.upgrade", lambda: upgrade(revision="0001"))
     app = create_app()
-    seed = app.test_cli_runner().invoke(args=["demo-init"])
-    assert seed.exit_code == 0, seed.output
+    initialize_demo(app)
     with app.app_context():
         previous = db.session.scalars(select(MentorAssignment.id).order_by(MentorAssignment.id)).all()
         db.session.remove()

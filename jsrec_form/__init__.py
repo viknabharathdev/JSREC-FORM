@@ -20,6 +20,7 @@ def create_app():
     app.config.update(load_config())
 
     if app.config["DEMO_ENABLED"]:
+        app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
         app.secret_key = app.secret_key or token_urlsafe(32)
     db.init_app(app)
     with app.app_context():

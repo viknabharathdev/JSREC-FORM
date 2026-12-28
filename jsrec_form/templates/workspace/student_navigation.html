@@ -1,0 +1,16 @@
+{% macro links(active) %}
+<nav class="student-links" aria-label="Student navigation">
+  {% for key, label in [
+    ('dashboard', 'Dashboard'), ('apply', 'Apply Leave / OD'), ('applications', 'My Applications'),
+    ('payments', 'Fines & Payments'), ('semester', 'Semester Record'), ('profile', 'Profile')] %}
+    <a href="{{ url_for('workspace.student') if key == 'dashboard' else url_for('workspace.student_section', page=key) }}"
+       {% if active == key %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}
+{% macro logout(csrf) %}
+<form action="{{ url_for('workspace.logout') }}" method="post" class="workspace-logout">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit">Log out</button>
+</form>
+{% endmacro %}

@@ -153,3 +153,6 @@ dialog::backdrop { background: #14234c99; }
 .semester-preview > .data-row { padding-top: 0; }
 .semester-navigation { margin: .8rem 0; }
 .semester-fields { margin: .55rem 0; }
+
+.workspace-logout { margin-top: auto; }
+.workspace-logout button { background: transparent; color: white; border: 1px solid #92aac9; border-radius: .5rem; padding: .55rem .8rem; }

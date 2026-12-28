@@ -438,3 +438,10 @@ class PaymentVerification(db.Model):
             name="ck_payment_verification_reason",
         ),
     )
+
+
+class DemoAccount(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    identity_key = db.Column(db.String(24), nullable=False, unique=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    session_version = db.Column(db.String(32), nullable=False)

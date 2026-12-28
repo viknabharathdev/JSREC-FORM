@@ -8,6 +8,8 @@ from flask_migrate import downgrade, upgrade
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError
 
+from demo_clients import login, restore_demo_accounts
+
 from jsrec_form.applications import COLLEGE_TIME
 from jsrec_form.extensions import db
 from jsrec_form.models import Application, ApprovalDecision, Fine, PaymentDeclaration, PaymentVerification, SemesterSheet, Student
@@ -60,7 +62,7 @@ def test_sequential_independent_fines_and_hod_history(seeded):
     assert "₹125.50".encode() in client.get("/workspace/student").data
     assert declare(client, mentor_fine, amount="0.01", status="verified").status_code == 303
     assert declare(client, mentor_fine).status_code == 409
-    assert b"Verification pending" in client.get("/workspace/student").data
+    assert b"Verification pending" in client.get("/workspace/student/payments").data
     assert verify(client, "mentor", mentor_fine, 1).status_code == 404
 
     switch(client, "faculty")
@@ -199,7 +201,7 @@ def test_concurrent_payment_decisions_are_serialized(seeded):
 
     def compete(choice):
         actor = app.test_client()
-        assert actor.get("/workspace/student").status_code == 200
+        assert login(actor).status_code == 303
         switch(actor, "faculty")
         barrier.wait(timeout=10)
         return verify(actor, "mentor", fine_id, declaration, choice, "Synthetic verification").status_code
@@ -228,6 +230,8 @@ def test_fine_migration_preserves_approvals_and_guards_history(unsigned_seeded):
         db.session.commit()
         downgrade(revision="0004")
         upgrade()
+    restore_demo_accounts(app)
+    switch(client, "faculty")
     assert snapshot(app, identifier) == ("pending_advisor", [("mentor", "approve")])
     assert assign(client, identifier, "advisor").status_code == 303
     with app.app_context():

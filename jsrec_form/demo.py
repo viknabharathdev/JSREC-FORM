@@ -1,17 +1,18 @@
 """Opt-in identities and synthetic records for the local workspace."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from secrets import compare_digest, token_urlsafe
 
 import click
-from flask import abort, current_app, g, request, session
+from flask import abort, current_app, g, redirect, request, session, url_for
 from flask.cli import with_appcontext
 from flask_migrate import upgrade
 from sqlalchemy import select
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from .extensions import db
 from .models import (
-    AcademicYear, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentHod,
+    AcademicYear, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, DemoAccount, Department, DepartmentHod,
     Faculty, MentorAssignment, MentorGroup, Section, Semester, SemesterSheet, Student,
     StudentAcademicYear, YearLevel,
 )
@@ -42,23 +43,99 @@ def enabled():
     }
 
 
+def login_code(identity):
+    return identity.hod_staff_code if identity.workspace == "hod" else identity.code
+
+
+def csrf_token():
+    if "demo_csrf" not in session:
+        session["demo_csrf"] = token_urlsafe(32)
+    return session["demo_csrf"]
+
+
+def check_csrf():
+    expected = session.get("demo_csrf", "")
+    supplied = request.form.get("csrf", "")
+    if not expected or not compare_digest(expected.encode(), supplied.encode()):
+        abort(400)
+
+
+def authenticate(role, code, password):
+    key = next((key for key, identity in IDENTITIES.items()
+                if identity.workspace == role and login_code(identity) == code.upper()), None)
+    if key is None or not password or len(password) > 256:
+        return False
+    account = db.session.scalar(select(DemoAccount).where(DemoAccount.identity_key == key))
+    if account is None or not check_password_hash(account.password_hash, password):
+        return False
+    session.clear()
+    session["demo_account_id"] = account.id
+    session["demo_session_version"] = account.session_version
+    csrf_token()
+    return True
+
+
 def load_identity():
     if not enabled():
         abort(404)
-    g.identity_key = session.get("demo_identity", "student")
-    g.identity = IDENTITIES.get(g.identity_key, IDENTITIES["student"])
+    account_id = session.get("demo_account_id")
+    if isinstance(account_id, int):
+        # Keep identity lookup separate from workspace write transactions.
+        with db.engine.connect() as connection:
+            row = connection.execute(select(DemoAccount.identity_key, DemoAccount.session_version)
+                                     .where(DemoAccount.id == account_id)).first()
+            identity = IDENTITIES.get(row.identity_key) if row else None
+            if identity and row.session_version == session.get("demo_session_version"):
+                if identity.workspace == "student":
+                    name = connection.scalar(select(Student.name).where(
+                        Student.registration_number == identity.code))
+                    if name is None:
+                        session.clear()
+                        abort(404)
+                    identity = replace(identity, name=name)
+                g.identity = identity
+    if "identity" not in g:
+        session.clear()
+        if request.method == "GET" or request.method == "HEAD":
+            return redirect(url_for("pages.home"))
+        abort(401)
     if request.method == "POST":
-        token = session.get("demo_csrf", "")
-        supplied = request.form.get("csrf", "")
-        if not token or not compare_digest(token.encode(), supplied.encode()):
-            abort(400)
-    if "demo_csrf" not in session:
-        session["demo_csrf"] = token_urlsafe(32)
+        check_csrf()
+
+
+def provision_demo_accounts(reset=False):
+    issued = {}
+    if not db.inspect(db.engine).has_table("demo_account"):
+        return issued
+    for key, identity in IDENTITIES.items():
+        account = db.session.scalar(select(DemoAccount).where(DemoAccount.identity_key == key))
+        if account is not None and not reset:
+            continue
+        if account is None:
+            account = DemoAccount(identity_key=key)
+            db.session.add(account)
+        secret = token_urlsafe(16)
+        account.password_hash = generate_password_hash(secret)
+        account.session_version = token_urlsafe(24)
+        issued[login_code(identity)] = secret
+    db.session.commit()
+    return issued
+
+
+def print_demo_accounts(reset):
+    issued = provision_demo_accounts(reset)
+    if issued:
+        click.echo("Local demo credentials. Save these passwords for this workspace.")
+        for code, password in issued.items():
+            click.echo(f"{code}  {password}")
+    elif db.inspect(db.engine).has_table("demo_account"):
+        click.echo("Existing demo passwords are unchanged. Use demo-init --reset-passwords to issue new ones.")
 
 
 @click.command("demo-init")
+@click.option("--reset-passwords", is_flag=True, help="Rotate passwords and invalidate existing demo sessions.")
 @with_appcontext
-def init_demo():
+def init_demo(reset_passwords):
     """Migrate and seed the isolated demo database."""
     if not enabled():
         raise click.ClickException("Enable JSREC_DEMO=1 first.")
@@ -66,6 +143,7 @@ def init_demo():
     if db.session.scalar(select(AcademicYear.id).limit(1)) is not None:
         seed_hods()
         click.echo("Demo database already initialized.")
+        print_demo_accounts(reset_passwords)
         return
 
     today = date.today()
@@ -111,6 +189,7 @@ def init_demo():
     db.session.commit()
     seed_hods()
     click.echo("Synthetic workspaces initialized.")
+    print_demo_accounts(reset_passwords)
 
 
 def seed_hods():

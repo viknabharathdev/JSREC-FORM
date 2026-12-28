@@ -1,7 +1,21 @@
 {% extends "base.html" %}
-
-{% block content %}
-  <h1 class="display-6 fw-semibold">JSREC-FORM</h1>
-  <p class="text-body-secondary">Student Leave and On-Duty semester records</p>
-  {% if demo_enabled %}<a class="btn btn-primary" href="{{ url_for('workspace.index') }}">Open demo workspace</a>{% endif %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">{% endblock %}
+{% block body %}
+<main class="portal-entry" id="main-content">
+  <section class="portal-entry-intro">
+    <h1>JSREC-FORM</h1>
+    <p>Student Leave and On-Duty semester records</p>
+  </section>
+  <nav class="entry-grid" aria-label="Sign-in options">
+    {% for role, label in portals.items() %}
+      <a class="entry-card" href="{{ url_for('pages.login', role=role) }}">
+        <h2>{{ label }} Login</h2>
+        <p>{{ {'student': 'Apply for Leave or OD and track your semester record.',
+               'faculty': 'Review requests and manage your classes and mentees.',
+               'hod': 'Review applications and semester records in your department.'}[role] }}</p>
+        <span aria-hidden="true">Sign in →</span>
+      </a>
+    {% endfor %}
+  </nav>
+</main>
 {% endblock %}

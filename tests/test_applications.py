@@ -3,6 +3,8 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from sqlalchemy import func, select
 
+from demo_clients import initialize_demo, login
+
 from jsrec_form import create_app
 from jsrec_form.extensions import db
 from jsrec_form.models import (
@@ -17,15 +19,14 @@ def app(monkeypatch):
     monkeypatch.setenv("JSREC_ENV", "testing")
     monkeypatch.setenv("JSREC_SEMESTER_ALLOWANCE", "6")
     app = create_app()
-    seed = app.test_cli_runner().invoke(args=["demo-init"])
-    assert seed.exit_code == 0, seed.output
+    initialize_demo(app)
     return app
 
 
 @pytest.fixture
 def client(app):
     client = app.test_client()
-    assert client.get("/workspace/student").status_code == 200
+    assert login(client).status_code == 303
     return client
 
 
@@ -45,7 +46,7 @@ def send(client, kind="leave", **overrides):
 
 
 def switch(client, role):
-    return client.post("/workspace/identity", data={"csrf": csrf(client), "identity": role})
+    return login(client, role)
 
 
 def stored_apps():
@@ -79,8 +80,9 @@ def test_leave_and_od_share_sheet_and_dashboard_statistics(app, client):
     assert b"<dt>Leave</dt><dd>1</dd>" in page and b"<dt>OD</dt><dd>1</dd>" in page
     assert b"<dt>Pending</dt><dd>2</dd>" in page
     assert b"<dt>Approved</dt><dd>0</dd>" in page and b"<dt>Rejected</dt><dd>0</dd>" in page
-    assert page.count(b'<td class="signature-cell"></td>') == 6
-    assert b"Synthetic robotics event" in page
+    semester = client.get("/workspace/student/semester").data
+    assert semester.count(b'<td class="signature-cell"></td>') == 6
+    assert b"Synthetic robotics event" in semester
     detail = client.get(f"/workspace/student/applications/{application_id}").data
     assert b"Pending Mentor Approval" in detail and b"IST" in detail
     assert b"Informed mentor</dt><dd>No</dd>" in detail

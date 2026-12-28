@@ -1,5 +1,5 @@
 {% set previous = request.form if open_dialog == kind else {} %}
-<div class="modal fade application-modal" id="apply-{{ kind }}" tabindex="-1"
+<div class="modal application-modal" id="apply-{{ kind }}" tabindex="-1"
      aria-labelledby="title-{{ kind }}" aria-hidden="true"{% if open_dialog == kind %} data-reopen{% endif %}>
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">

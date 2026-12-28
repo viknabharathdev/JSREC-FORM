@@ -5,7 +5,7 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 ## Development rules
 
 - Read this file and the checkpoint status in README.md before making changes. Work only on the checkpoint the user authorized.
-- Use Python 3.12, Flask, Jinja2, HTML5, CSS3, Bootstrap 5, minimal vanilla JavaScript, MySQL, Flask-SQLAlchemy, Flask-Migrate, ReportLab, and Pytest. Keep one full-stack Flask application. Do not use React, Node.js, npm, separate frontend servers, external AI APIs, or microservices.
+- Use Python 3.11 or 3.12, Flask, Jinja2, HTML5, CSS3, Bootstrap 5, minimal vanilla JavaScript, MySQL, Flask-SQLAlchemy, Flask-Migrate, ReportLab, and Pytest. Keep one full-stack Flask application. Do not use React, Node.js, npm, separate frontend servers, external AI APIs, or microservices.
 - Preserve existing repository work. Inspect relevant files, reuse templates, functions, and services, and avoid unnecessary abstractions or regeneration. Keep tool output and explanations concise.
 - Maintain AGENTS.md and README.md as the only permanent guidance and checkpoint documentation. Add necessary source, tests, dependencies, and migrations. Avoid extra reports, screenshots, demos, assets, and temporary documents in the repository.
 - Never commit `.env`, real signatures, student records, credentials, or private documents. Use synthetic data and isolated development-only demo identities until authentication is available.
@@ -21,6 +21,8 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 - Disable student PDF downloads by default. Enforce ownership and permission in Flask. Class advisors alone can enable or disable downloads for individuals or their entire assigned class. Mentors and HODs cannot grant downloads. Students download their own sheet, print it, and submit it physically to the advisor. Add bulk advisor export only if requested later.
 
 ## Roles, assignments, and approvals
+
+- Keep demo accounts isolated to development and testing. Seed separate randomly generated passwords, store hashes, and resolve roles and ownership server-side from the authenticated session. Keep identity switching out of the workspaces. Production authentication remains CP-010.
 
 - Account types are Student, Faculty, and HOD. Faculty may serve as mentor, class advisor, or both.
 - Enforce Student → Mentor → Class Advisor → HOD in sequence. Mentor approval sends the request to the advisor. Advisor approval sends it to the HOD, who makes the final decision. Require a reason for every rejection, preserve the entire decision history, and prevent skipped stages or duplicate actions.

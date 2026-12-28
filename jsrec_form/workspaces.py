@@ -10,7 +10,7 @@ from .approvals import (
     STAGE_LABELS, DecisionConflict, InvalidDecision, can_view_review, pending_reviews,
     record_decision, review_block, review_scope,
 )
-from .demo import IDENTITIES, load_identity
+from .demo import load_identity
 from .extensions import begin_write, db
 from .fines import FineConflict, FineError, assign_fine, record_payment, stage_fine, unresolved_fine, verify_payment
 from .models import (
@@ -42,7 +42,7 @@ workspace.before_request(load_identity)
 @workspace.context_processor
 def ui_context():
     return {
-        "identities": IDENTITIES, "csrf": session["demo_csrf"],
+        "csrf": session["demo_csrf"],
         "application_kinds": Application.KINDS, "application_stages": Application.STAGES,
         "display_ist": display_ist, "review_stages": STAGE_LABELS,
         "payment_methods": PaymentDeclaration.METHODS,
@@ -51,13 +51,10 @@ def ui_context():
     }
 
 
-@workspace.post("/identity")
-def switch_identity():
-    key = request.form.get("identity")
-    if key not in IDENTITIES:
-        abort(400)
-    session["demo_identity"] = key
-    return redirect(url_for(f"workspace.{IDENTITIES[key].workspace}"), code=303)
+@workspace.post("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("pages.home"), code=303)
 
 
 @workspace.get("/")
@@ -177,7 +174,7 @@ def student_context():
                 mentor=mentor, sheet=current_sheet(record, today))
 
 
-def render_student(error=None, dialog=None):
+def render_student(error=None, dialog=None, page="dashboard"):
     context = student_context()
     sheet = context["sheet"]
     allowance = current_app.config["SEMESTER_ALLOWANCE"]
@@ -206,7 +203,8 @@ def render_student(error=None, dialog=None):
     return render_template(
         "workspace/student.html", **context, error=error, open_dialog=dialog,
         available=available, remaining=max(0, allowance - used), used=used, allowance=allowance,
-        allowance_by_kind=allowance_by_kind, counts=counts, recent=history[:5], fines=fines, paid=paid, outstanding=outstanding,
+        allowance_by_kind=allowance_by_kind, counts=counts, history=history,
+        recent=history[:5], fines=fines, paid=paid, outstanding=outstanding, student_page=page,
     ), 422 if error else 200
 
 
@@ -214,6 +212,14 @@ def render_student(error=None, dialog=None):
 def student():
     require("student")
     return render_student()
+
+
+@workspace.get("/student/<page>")
+def student_section(page):
+    require("student")
+    if page not in ("apply", "applications", "payments", "semester", "profile"):
+        abort(404)
+    return render_student(page=page)
 
 
 @workspace.post("/student/applications/<kind>")
@@ -227,20 +233,20 @@ def submit_application(kind):
     mentor, advisor = context["mentor"], context["advisor"]
     if sheet is None or enrollment is None or enrollment.class_folder.archived_at:
         db.session.rollback()
-        return render_student("An active semester sheet and class enrollment are required.")
+        return render_student("An active semester sheet and class enrollment are required.", page="apply")
     if mentor is None or advisor is None:
         db.session.rollback()
-        return render_student("A mentor and class advisor must be assigned before you can submit.")
+        return render_student("A mentor and class advisor must be assigned before you can submit.", page="apply")
     try:
         submit(request.form, sheet, kind, enrollment, mentor, advisor,
                current_app.config["SEMESTER_ALLOWANCE"], current_app.config["SEMESTER_TYPE_ALLOWANCES"])
         db.session.commit()
     except SubmissionError as error:
         db.session.rollback()
-        return render_student(str(error), kind)
+        return render_student(str(error), kind, page="apply")
     except IntegrityError:
         db.session.rollback()
-        return render_student("The submission conflicts with an existing record. Review your application history.", kind)
+        return render_student("The submission conflicts with an existing record. Review your application history.", kind, page="apply")
     return result("workspace.student", "Application submitted.")
 
 
