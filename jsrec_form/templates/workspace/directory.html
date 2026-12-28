@@ -2,7 +2,7 @@
 {% from "workspace/components.html" import field_options, csrf_field, inbox_entries with context %}
 {% set item = folder or group %}
 {% block page_title %}{{ item.name }}{% endblock %}
-{% block crumbs %}<span aria-current="page">{{ item.name }}</span>{% endblock %}
+{% block crumbs %}{% if g.identity.workspace == 'faculty' %}<a href="{{ url_for('workspace.faculty_section', page='classes' if folder else 'mentees') }}">{{ 'Class folders' if folder else 'Mentee groups' }}</a>{% endif %}<span aria-current="page">{{ item.name }}</span>{% endblock %}
 {% block workspace %}
 <section class="page-intro">
   <div><h1>{{ item.name }}</h1>
@@ -53,12 +53,10 @@
 {% endif %}
 <section class="panel">
   <div class="section-bar"><h2>{{ 'Student directory' if folder else 'Assigned mentees' }}</h2></div>
-  {% if folder %}
   <form class="form-grid" method="get" aria-label="Search students">
-    <label>Search by name or register number<input type="search" name="q" value="{{ request.args.get('q', '') }}" maxlength="160"></label>
+    <label>Search by name or register number<input type="search" name="{{ 'q' if folder else 'member_q' }}" value="{{ request.args.get('q' if folder else 'member_q', '') }}" maxlength="160"></label>
     <button class="button secondary">Search</button>
   </form>
-  {% endif %}
   {% if members %}
   <table class="table roster">
     <thead><tr><th scope="col">Student</th><th scope="col">Register number</th>{% if group and editable %}<th scope="col">Assignment</th>{% endif %}</tr></thead>

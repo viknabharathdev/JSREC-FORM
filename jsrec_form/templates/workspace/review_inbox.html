@@ -4,10 +4,37 @@
 {% block crumbs %}<span aria-current="page">Approval inbox</span>{% endblock %}
 {% block workspace %}
 <section class="page-intro">
-  <div><h1>{{ review_stages[stage] }} approval inbox</h1><p>{{ applications|length }} pending</p></div>
+  <div><h1>{{ review_stages[stage] }} approval inbox</h1><p>{{ applications|length }} {{ status|default("pending") }}</p></div>
 </section>
 <section class="panel">
+  {% if status is defined %}
+    <h2>Applications</h2>
+    <form class="form-grid filters" method="get" aria-label="Filter applications">
+      <label>Student name or register number<input type="search" name="q" value="{{ request.args.get('q','') }}" maxlength="160"></label>
+      <label>Application type<select name="kind"><option value="">All types</option>
+        {% for code, label in application_kinds.items() %}<option value="{{ code }}"{% if kind == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label>
+      <label>Review status<select name="status">
+        {% for choice in ('pending','approved','rejected') %}<option value="{{ choice }}"{% if status == choice %} selected{% endif %}>{{ choice|capitalize }}</option>{% endfor %}
+      </select></label>
+      <button class="button secondary">Apply filters</button>
+    </form>
+    {% if applications %}
+    <div class="data-list">
+      {% for application in applications %}
+        {% set student = application.sheet.student_year.student %}
+        <div class="data-row staff-inbox-row">
+          <div><a href="{{ url_for('workspace.review_detail', stage=stage, application_id=application.id) }}">{{ application_kinds[application.kind] }} #{{ application.id }} · {{ student.name }}</a>
+          <p>{{ student.registration_number }}{% if application.class_folder %} · {{ application.class_folder.name }}{% endif %}</p></div>
+          <span>{{ application.from_date.strftime('%d %b %Y') }} – {{ application.to_date.strftime('%d %b %Y') }}</span>
+          <span class="badge-status">{{ application_stages[application.status] }}</span>
+        </div>
+      {% endfor %}
+    </div>
+    {% else %}<p class="empty">No applications match these filters.</p>{% endif %}
+  {% else %}
   <h2>Awaiting your decision</h2>
   {{ inbox_entries(applications, stage) }}
+  {% endif %}
 </section>
 {% endblock %}

@@ -7,7 +7,7 @@
   --portal-line: #dce5ef;
   --portal-surface: #f3f6fa;
 }
-.portal-entry, .portal-login, .student-shell, .student-drawer {
+.portal-entry, .portal-login, .portal-shell, .portal-drawer {
   color: var(--portal-text);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 16px;
@@ -20,7 +20,7 @@
   border-radius: 16px;
   padding: clamp(24px, 4vw, 44px);
 }
-.portal-entry h1, .portal-login h1, .student-shell h1 {
+.portal-entry h1, .portal-login h1, .portal-shell h1 {
   font-size: clamp(30px, 2.2vw, 32px);
   font-weight: 750;
   line-height: 1.18;
@@ -42,7 +42,7 @@
 .entry-card:nth-child(2) { border-top-color: #276c76; }
 .entry-card:nth-child(3) { border-top-color: var(--portal-dark); }
 .entry-card:hover { border-inline-color: #8ba9d0; border-bottom-color: #8ba9d0; }
-.entry-card h2, .student-shell h2, .student-drawer h2 { font-size: 22px; line-height: 1.25; font-weight: 720; }
+.entry-card h2, .portal-shell h2, .portal-drawer h2 { font-size: 22px; line-height: 1.25; font-weight: 720; }
 .entry-card p { color: var(--portal-muted); margin-bottom: 16px; }
 .entry-card span { margin-top: auto; font-weight: 700; color: var(--portal-blue); }
 .portal-login { max-width: 540px; margin: 0 auto; padding: clamp(24px, 5vw, 54px) 16px; }
@@ -73,23 +73,23 @@
   font-size: 16px;
   padding: 8px 12px;
 }
-.portal-button, .student-shell .button.primary {
+.portal-button, .portal-shell .button.primary {
   background: var(--portal-blue);
   color: white;
   border: 1px solid transparent;
 }
 .portal-button { font-weight: 700; border-radius: 8px; padding: 10px 16px; margin-top: 14px; }
-.portal-button:hover, .student-shell .button.primary:hover { background: #153f82; }
+.portal-button:hover, .portal-shell .button.primary:hover { background: #153f82; }
 .portal-login .danger { color: #7b2530; background: #fff0f1; padding: 12px; border-radius: 8px; }
-.portal-entry :focus-visible, .portal-login :focus-visible, .student-shell :focus-visible, .student-drawer :focus-visible {
+.portal-entry :focus-visible, .portal-login :focus-visible, .portal-shell :focus-visible, .portal-drawer :focus-visible {
   outline: 3px solid #e39c38; outline-offset: 3px;
 }
-.student-shell { grid-template-columns: minmax(225px, 16vw) minmax(0, 1fr); background: var(--portal-surface); }
-.student-shell .sidebar { background: var(--portal-navy); padding: 24px 18px; gap: 24px; }
-.student-shell .brand { padding: 4px 8px; }
-.student-shell .brand small { font-size: 14px; }
+.portal-shell { grid-template-columns: minmax(225px, 16vw) minmax(0, 1fr); background: var(--portal-surface); }
+.portal-shell .sidebar { background: var(--portal-navy); padding: 24px 18px; gap: 24px; }
+.portal-shell .brand { padding: 4px 8px; }
+.portal-shell .brand small { font-size: 14px; }
 .student-links { display: grid; gap: 5px; }
-.student-links a, .student-shell .workspace-logout button, .student-drawer .workspace-logout button {
+.student-links a, .portal-shell .workspace-logout button, .portal-drawer .workspace-logout button {
   padding: 10px 12px;
   min-height: 44px;
   border-radius: 8px;
@@ -101,26 +101,26 @@
 .student-links a:hover, .student-links a[aria-current="page"] { color: white; background: #235191; }
 .workspace-logout { margin-top: auto; }
 .workspace-logout button { border: 1px solid #7d97bc; background: transparent; color: white; border-radius: .5rem; padding: .45rem .75rem; }
-.student-shell .workspace-logout { margin-top: 4px; }
-.student-shell .workspace-logout button { text-align: left; width: 100%; }
-.student-shell .topbar { padding: 12px clamp(18px, 3vw, 40px); font-size: 16px; }
+.portal-shell .workspace-logout { margin-top: 4px; }
+.portal-shell .workspace-logout button { text-align: left; width: 100%; }
+.portal-shell .topbar { padding: 12px clamp(18px, 3vw, 40px); font-size: 16px; }
 .student-profile-link { color: var(--portal-dark); font-weight: 650; text-decoration: none; }
 .student-profile-link:hover { text-decoration: underline; }
 .student-menu-button { display: none; }
-.student-shell .workspace { max-width: 1450px; padding: 20px clamp(16px, 3vw, 40px) 42px; }
-.student-shell .breadcrumbs { font-size: 14px; margin-bottom: 16px; }
-.student-shell h3 { font-size: 18px; line-height: 1.32; font-weight: 680; }
-.student-shell .panel { border-radius: 14px; padding: clamp(16px, 2vw, 24px); margin-bottom: 16px; border-color: var(--portal-line); }
-.student-shell .empty { font-size: 15px; }
-.student-shell .button { padding: 9px 14px; font-size: 16px; min-height: 44px; border-radius: 8px; }
-.student-shell .button:disabled { background: #ebeff4; color: #54657d; border-color: #d6e0eb; }
-.student-shell label, .student-shell input, .student-shell textarea, .student-shell select, .student-shell .application-fields legend { font-size: 16px; }
-.student-shell .badge-status { display: inline-block; font-size: 14px; white-space: normal; }
-.student-shell .application-rows { font-size: 15px; }
-.student-shell .signature-cell time, .student-shell .approval-timeline time { font-size: 14px; }
-.student-shell .profile-grid dt { font-size: 14px; }
-.student-shell .profile-grid dd { font-size: 16px; font-weight: 600; }
-.student-shell .allowance strong { font-size: 32px; }
+.portal-shell .workspace { max-width: 1450px; padding: 20px clamp(16px, 3vw, 40px) 42px; }
+.portal-shell .breadcrumbs { font-size: 14px; margin-bottom: 16px; }
+.portal-shell h3 { font-size: 18px; line-height: 1.32; font-weight: 680; }
+.portal-shell .panel { border-radius: 14px; padding: clamp(16px, 2vw, 24px); margin-bottom: 16px; border-color: var(--portal-line); }
+.portal-shell .empty { font-size: 15px; }
+.portal-shell .button { padding: 9px 14px; font-size: 16px; min-height: 44px; border-radius: 8px; }
+.portal-shell .button:disabled { background: #ebeff4; color: #54657d; border-color: #d6e0eb; }
+.portal-shell label, .portal-shell input, .portal-shell textarea, .portal-shell select, .portal-shell .application-fields legend { font-size: 16px; }
+.portal-shell .badge-status { display: inline-block; font-size: 14px; white-space: normal; }
+.portal-shell .application-rows { font-size: 15px; }
+.portal-shell .signature-cell time, .portal-shell .approval-timeline time { font-size: 14px; }
+.portal-shell .profile-grid dt { font-size: 14px; }
+.portal-shell .profile-grid dd { font-size: 16px; font-weight: 600; }
+.portal-shell .allowance strong { font-size: 32px; }
 .application-actions { margin-top: 12px; }
 .student-welcome { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
 .student-term { color: #f0f6ff; font-size: 14px; border: 1px solid #7391b7; border-radius: 9px; padding: 7px 11px; }
@@ -145,11 +145,11 @@
 .student-application-row:first-child { border-top: 0; }
 .student-application-row a { color: var(--portal-dark); font-weight: 650; }
 .student-application-row p { margin: 3px 0 0; }
-.student-shell .pending-status { background: #fff2d7; color: #6d4704; }
+.portal-shell .pending-status { background: #fff2d7; color: #6d4704; }
 .student-page-heading { margin-bottom: 18px; }
-.student-drawer { border: 0; margin: 0; padding: 0; width: min(320px, 88vw); height: 100dvh; max-height: 100dvh; background: var(--portal-navy); color: white; }
-.student-drawer::backdrop { background: #102748a6; }
-.student-drawer-content { min-height: 100%; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+.portal-drawer { border: 0; margin: 0; padding: 0; width: min(320px, 88vw); height: 100dvh; max-height: 100dvh; background: var(--portal-navy); color: white; }
+.portal-drawer::backdrop { background: #102748a6; }
+.portal-drawer-content { min-height: 100%; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
 .drawer-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .drawer-header button { font-size: 14px; min-height: 44px; }
 @media (max-width: 1150px) {
@@ -158,16 +158,38 @@
   .student-payments, .student-record-summary { grid-column: span 6; }
 }
 @media (max-width: 860px) {
-  .student-shell { grid-template-columns: minmax(0, 1fr); }
-  .student-shell > .sidebar { display: none; }
+  .portal-shell { grid-template-columns: minmax(0, 1fr); }
+  .portal-shell > .sidebar { display: none; }
   .student-menu-button { display: inline-block; min-height: 44px; }
-  .student-shell .student-topbar-label { display: none; }
+  .portal-shell .student-topbar-label { display: none; }
 }
 @media (max-width: 600px) {
   .entry-grid { grid-template-columns: 1fr; }
   .student-bento { grid-template-columns: minmax(0, 1fr); }
   .student-bento > * { grid-column: auto; }
   .student-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .student-shell .application-fields { grid-template-columns: minmax(0, 1fr); }
+  .portal-shell .application-fields { grid-template-columns: minmax(0, 1fr); }
   .password-field { flex-wrap: wrap; }
+}
+
+.staff-bento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.staff-bento .panel { margin: 0; }
+.staff-bento .panel h2 { font-size: 20px; }
+.staff-bento .actions { margin-top: 12px; }
+.staff-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.faculty-shell .form-grid { gap: 12px; }
+.faculty-shell .form-grid label { flex-basis: 10rem; }
+.faculty-shell .form-grid input, .faculty-shell .form-grid select { min-height: 44px; }
+.faculty-shell .folder-card { padding: 18px 14px; min-height: 88px; }
+.faculty-shell .folder-label small, .faculty-shell .folder-count { font-size: 14px; }
+.faculty-shell .roster { font-size: 15px; }
+.faculty-shell .disclosure summary { min-height: 30px; font-size: 16px; }
+.faculty-shell .fine-verification-history { font-size: 15px; }
+.responsibility-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.staff-inbox-row > div { min-width: min(100%, 230px); }
+@media (max-width: 1100px) { .staff-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .staff-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staff-bento { grid-template-columns: minmax(0, 1fr); }
+  .faculty-shell .roster th, .faculty-shell .roster td { padding-inline: 4px; }
 }

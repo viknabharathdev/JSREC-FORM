@@ -111,7 +111,7 @@ Assignment dates use an inclusive start and an exclusive end. A null end represe
 | CP-007 | Electronic signatures and immutable approval dates | Implemented |
 | CP-008 | Semester sheet automation and PDF generation | Implemented |
 | CP-008.1 | Student portal redesign and isolated demo sign-in | Implemented |
-| CP-008.2 | Faculty portal frontend redesign | Planned |
+| CP-008.2 | Faculty portal frontend redesign | Implemented |
 | CP-008.3 | HOD portal frontend redesign | Planned |
 | CP-009 | Advisor-controlled student PDF downloads | Pending |
 | CP-010 | Authentication and role-based authorization | Pending |

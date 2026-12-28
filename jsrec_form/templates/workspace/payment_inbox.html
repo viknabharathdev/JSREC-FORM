@@ -4,12 +4,18 @@
 {% block crumbs %}<span aria-current="page">Payment verification</span>{% endblock %}
 {% block workspace %}
 <section class="page-intro">
-  <div><h1>{{ review_stages[stage] }} payment verification</h1><p>{{ fines|length }} awaiting verification</p></div>
+  <div><h1>{{ review_stages[stage] }} payment verification</h1><p>{{ fines|length }} {{ "awaiting verification" if status == "pending_verification" else "matching payments" }}</p></div>
 </section>
 <section class="panel">
+  <h2>Payment records</h2>
+  <form class="form-grid" method="get"><label>Payment status<select name="status">
+    {% for code,label in [('pending_verification','Awaiting verification'),('outstanding','Outstanding'),('verified','Verified'),('all','All payments')] %}
+      <option value="{{ code }}"{% if status == code %} selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select></label><button class="button secondary">Apply filter</button></form>
   {% for fine in fines %}
     {{ fine_summary(fine) }}
     <a class="button secondary" href="{{ url_for('workspace.reviewer_payment', stage=stage, fine_id=fine.id) }}">Review payment for {{ fine.application.sheet.student_year.student.name }} · {{ application_kinds[fine.application.kind] }} #{{ fine.application_id }}</a>
-  {% else %}<p class="empty">No payments are awaiting your verification.</p>{% endfor %}
+  {% else %}<p class="empty">No payments match this filter.</p>{% endfor %}
 </section>
 {% endblock %}

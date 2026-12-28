@@ -1,0 +1,120 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import field_options, csrf_field, folder_card %}
+{% set roles, stages = faculty_navigation() %}
+{% set titles = {'dashboard':'Faculty dashboard','classes':'Class folders','mentees':'Mentee groups','records':'Semester records','profile':'Faculty profile'} %}
+{% block page_title %}{{ titles[page] }}{% endblock %}
+{% block crumbs %}<span aria-current="page">{{ titles[page] }}</span>{% endblock %}
+{% block workspace %}
+{% if page == 'dashboard' %}
+  <section class="student-welcome"><div><h1>Welcome, {{ member.name }}</h1>
+    <p>{{ member.staff_code }}{% if roles.advisor %} · Class Advisor{% endif %}{% if roles.mentor %} · Mentor{% endif %}</p></div>
+  </section>
+  <section class="student-overview"><h2>Request overview</h2>
+    <dl class="student-stats staff-stats">
+      {% for label, count in [('Assigned students', student_total), ('Pending approvals', pending.values()|sum),
+          ('Approved applications', counts.get('approved',0)), ('Rejected applications', counts.get('rejected',0)),
+          ('Pending payments', payment_counts.values()|sum)] %}
+        <div class="stat-tile"><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
+      {% endfor %}
+    </dl>
+  </section>
+  <div class="staff-bento">
+    {% for stage, label in [('mentor','Mentor'), ('advisor','Class Advisor')] if stages[stage] %}
+    <section class="panel"><h2>{{ label }} review</h2>
+      <p>{{ pending[stage] }} pending</p>
+      <div class="actions">
+        <a class="button primary" href="{{ url_for('workspace.review_inbox', stage=stage) }}">Open {{ label|lower }} inbox</a>
+        <a class="button secondary" href="{{ url_for('workspace.payment_inbox', stage=stage) }}">{{ label }} payments ({{ payment_counts[stage] }})</a>
+      </div>
+    </section>
+    {% endfor %}
+    {% if roles.advisor %}<section class="panel"><div class="section-bar"><h2>Class folders</h2><a href="{{ url_for('workspace.faculty_section', page='classes') }}">Browse folders →</a></div>
+      <div class="folder-grid list-view">{% for folder, count in folders %}
+        {{ folder_card(url_for('workspace.class_detail', folder_id=folder.id), folder.name, folder.department.code ~ ' · ' ~ folder.year_level.name, count) }}
+      {% else %}<p class="empty">No active class folders.</p>{% endfor %}</div>
+    </section>{% endif %}
+    {% if roles.mentor %}<section class="panel"><div class="section-bar"><h2>Mentee groups</h2><a href="{{ url_for('workspace.faculty_section', page='mentees') }}">Browse groups →</a></div>
+      <div class="folder-grid list-view">{% for group, count in groups %}
+        {{ folder_card(url_for('workspace.group_detail', group_id=group.id), group.name, group.academic_year.name, count) }}
+      {% else %}<p class="empty">No mentee groups.</p>{% endfor %}</div>
+    </section>{% endif %}
+    <section class="panel"><h2>Recent activity</h2>
+      {% for decision in activities %}<div class="data-row">
+        <a href="{{ url_for('workspace.review_detail', stage=decision.stage, application_id=decision.application_id) }}">{{ application_kinds[decision.application.kind] }} #{{ decision.application_id }}</a>
+        <span>{{ review_stages[decision.stage] }} · {{ 'Approved' if decision.decision == 'approve' else 'Rejected' }}</span>
+        <span>{{ display_ist(decision.decided_at) }}</span>
+      </div>{% else %}<p class="empty">No review decisions recorded yet.</p>{% endfor %}
+    </section>
+  </div>
+{% else %}
+<header class="page-intro"><h1>{{ titles[page] }}</h1></header>
+{% if page in ('classes','mentees') %}
+  {% if roles.advisor and roles.mentor %}
+  <nav class="responsibility-tabs" aria-label="Workspaces">
+    <a class="button {{ 'primary' if page == 'classes' else 'secondary' }}" href="{{ url_for('workspace.faculty_section', page='classes') }}"{% if page == 'classes' %} aria-current="page"{% endif %}>Class Advisor</a>
+    <a class="button {{ 'primary' if page == 'mentees' else 'secondary' }}" href="{{ url_for('workspace.faculty_section', page='mentees') }}"{% if page == 'mentees' %} aria-current="page"{% endif %}>Mentor</a>
+  </nav>
+  {% endif %}
+  <section class="panel">
+  {% if page == 'classes' %}
+    <div class="section-bar"><h2>{{ 'Archived' if request.args.get('archive') == '1' else 'Active' }} folders</h2>
+      <a class="button secondary" href="{{ url_for('workspace.faculty_section', page='classes', archive='0' if request.args.get('archive') == '1' else '1') }}">{{ 'View active' if request.args.get('archive') == '1' else 'View archived' }}</a>
+    </div>
+    {% if g.identity.advisor_department %}
+    <details class="disclosure"><summary>New class folder</summary><form class="form-grid" action="{{ url_for('workspace.create_folder') }}" method="post">
+      {{ csrf_field(csrf) }}<label>Folder name<input name="name" maxlength="160" required></label>
+      {% for key, label, options in filters %}
+        {% set choices = options|selectattr('code','equalto',g.identity.advisor_department)|list if key == 'department_id' else options %}
+        {{ field_options(key, label, choices, 'new-', true) }}
+      {% endfor %}
+      <button class="button primary">Create folder</button>
+    </form></details>
+    {% endif %}
+    <form class="form-grid filters" action="{{ url_for('workspace.faculty_section', page='classes') }}" method="get" aria-label="Filter class folders">
+      {% if request.args.get('archive') == '1' %}<input type="hidden" name="archive" value="1">{% endif %}
+      <label>Search folders<input name="q" value="{{ request.args.get('q','') }}" maxlength="160" type="search"></label>
+      {% for key, label, options in filters %}{{ field_options(key, label, options, 'filter-', selected=request.args.get(key,'')) }}{% endfor %}
+      <label>View<select name="view"><option value="grid">Grid</option><option value="list"{% if request.args.get('view') == 'list' %} selected{% endif %}>List</option></select></label>
+      <button class="button secondary">Apply filters</button>
+    </form>
+    <div class="folder-grid {{ 'list-view' if request.args.get('view') == 'list' else '' }}">
+    {% for folder, count in folders %}
+      {{ folder_card(url_for('workspace.class_detail', folder_id=folder.id), folder.name, folder.academic_year.name ~ ' · ' ~ folder.department.code ~ ' · ' ~ folder.year_level.name ~ ' · ' ~ folder.section.name, count, advisor_counts.get(folder.id,0)) }}
+    {% else %}<p class="empty">No class folders match these filters.</p>{% endfor %}
+    </div>
+  {% else %}
+    <h2>My groups</h2>
+    {% if g.identity.mentor %}
+    <details class="disclosure"><summary>New mentor group</summary><form class="form-grid" action="{{ url_for('workspace.create_group') }}" method="post">
+      {{ csrf_field(csrf) }}<label>Group name<input name="name" maxlength="160" required></label>
+      {{ field_options(filters[0][0], filters[0][1], filters[0][2], 'mentor-', true) }}
+      <button class="button primary">Create group</button>
+    </form></details>
+    {% endif %}
+    <form class="form-grid" method="get"><label>View<select name="view"><option value="grid">Grid</option><option value="list"{% if request.args.get('view') == 'list' %} selected{% endif %}>List</option></select></label><button class="button secondary">Apply view</button></form>
+    <div class="folder-grid {{ 'list-view' if request.args.get('view') == 'list' else '' }}">
+    {% for group, count in groups %}
+      {{ folder_card(url_for('workspace.group_detail', group_id=group.id), group.name, group.academic_year.name, count) }}
+    {% else %}<p class="empty">No mentee groups yet.</p>{% endfor %}
+    </div>
+  {% endif %}
+  </section>
+{% elif page == 'records' %}
+  <section class="panel"><h2>Student directory</h2>
+    <form class="form-grid" method="get"><label>Student name or register number<input type="search" name="q" maxlength="160" value="{{ request.args.get('q','') }}"></label><button class="button secondary">Search</button></form>
+    {% for record, folder, group in records %}
+      <div class="data-row">
+        <strong>{{ record.student.name }} · {{ record.student.registration_number }}</strong>
+        <span>{{ (folder or group).name }} · {{ record.academic_year.name }}</span>
+        <a href="{{ url_for('workspace.class_student', folder_id=folder.id, student_id=record.student_id) if folder else url_for('workspace.group_student', group_id=group.id, student_id=record.student_id) }}">Open semester record</a>
+      </div>
+    {% else %}<p class="empty">No assigned students match this search.</p>{% endfor %}
+  </section>
+{% elif page == 'profile' %}
+  <section class="panel"><h2>Faculty details</h2><dl class="profile-grid">
+    <div><dt>Name</dt><dd>{{ member.name }}</dd></div><div><dt>Staff code</dt><dd>{{ member.staff_code }}</dd></div>
+    <div><dt>Responsibilities</dt><dd>{{ 'Class Advisor and Mentor' if roles.advisor and roles.mentor else 'Class Advisor' if roles.advisor else 'Mentor' if roles.mentor else 'No current assignment' }}</dd></div>
+  </dl></section>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -48,6 +48,7 @@ def ui_context():
         "payment_methods": PaymentDeclaration.METHODS,
         "academic_details": academic_details, "ordered_applications": ordered_applications,
         "can_preview_semester": can_preview_semester,
+        "faculty_navigation": faculty_navigation,
     }
 
 
@@ -118,8 +119,8 @@ def filter_folders(query):
     return query
 
 
-def search_students(query):
-    term = request.args.get("q", "").strip()[:160]
+def search_students(query, field="q"):
+    term = request.args.get(field, "").strip()[:160]
     if term:
         query = query.where(or_(
             Student.name.icontains(term, autoescape=True),
@@ -271,24 +272,106 @@ def dashboard_folders():
     return db.session.scalars(query.order_by(ClassFolder.name)).all()
 
 
+def faculty_navigation():
+    if "faculty_navigation" not in g:
+        member = faculty_member()
+        responsibilities = {
+            "advisor": bool(g.identity.advisor_department or db.session.scalar(folder_query().limit(1))),
+            "mentor": bool(g.identity.mentor or db.session.scalar(group_query().limit(1))),
+        }
+        stages = {
+            stage: assigned or bool(
+                db.session.scalar(can_view_review(review_scope(stage, member.id), stage).limit(1))
+                or db.session.scalar(reviewer_fines(stage, member.id).limit(1))
+            )
+            for stage, assigned in responsibilities.items()
+        }
+        g.faculty_navigation = responsibilities, stages
+    return g.faculty_navigation
+
+
+def faculty_folders(page):
+    responsibilities, _ = faculty_navigation()
+    stage = "advisor" if page == "classes" else "mentor"
+    if not responsibilities[stage]:
+        abort(404)
+    member = faculty_member()
+    pending = pending_reviews(review_scope("advisor", member.id), "advisor").subquery()
+    advisor_counts = dict(db.session.execute(
+        select(pending.c.class_folder_id, func.count()).group_by(pending.c.class_folder_id)
+    ).all())
+    return render_template(
+        "workspace/faculty.html", page=page, filters=filter_choices(), advisor_counts=advisor_counts,
+        folders=[(f, enrollment_count(folder_roster(f))) for f in dashboard_folders()] if page == "classes" else [],
+        groups=[(m, enrollment_count(group_roster(m))) for m in db.session.scalars(
+            group_query().order_by(MentorGroup.name))] if page == "mentees" else [],
+    )
+
+
 @workspace.get("/faculty")
 def faculty():
-    reviewer = faculty_member()
-    advisor_query = pending_reviews(review_scope("advisor", reviewer.id), "advisor").subquery()
-    advisor_counts = dict(db.session.execute(
-        select(advisor_query.c.class_folder_id, func.count()).group_by(advisor_query.c.class_folder_id)
-    ).all())
-    mentor_count = enrollment_count(pending_reviews(review_scope("mentor", reviewer.id), "mentor"))
+    member = faculty_member()
+    if any(key in request.args for key in ("archive", "q", "view", *(item[0] for item in FILTERS))):
+        return faculty_folders("classes")
+
     folders = dashboard_folders()
     groups = db.session.scalars(group_query().order_by(MentorGroup.name)).all()
-    return render_template(
-        "workspace/overview.html", folders=[(f, enrollment_count(folder_roster(f))) for f in folders],
-        groups=[(m, enrollment_count(group_roster(m))) for m in groups], filters=filter_choices(),
-        advisor_counts=advisor_counts, mentor_count=mentor_count,
-        payment_counts={stage: enrollment_count(
-            reviewer_fines(stage, reviewer.id).where(Fine.status == "pending_verification")
-        ) for stage in ("mentor", "advisor")},
+    advisor_counts, students = {}, set()
+    for folder in folders:
+        enrolled = {r.student_id for r in db.session.scalars(folder_roster(folder))}
+        students.update(enrolled)
+        advisor_counts[folder.id] = len(enrolled)
+    mentor_counts = {}
+    for group in groups:
+        assigned = {r.student_id for r in db.session.scalars(group_roster(group))}
+        students.update(assigned)
+        mentor_counts[group.id] = len(assigned)
+    review_sets = {
+        stage: can_view_review(review_scope(stage, member.id), stage) for stage in ("mentor", "advisor")
+    }
+    reviewed = review_sets["mentor"].with_only_columns(Application.id).union(
+        review_sets["advisor"].with_only_columns(Application.id)
     )
+    counts = dict(db.session.execute(
+        select(Application.status, func.count()).where(Application.id.in_(reviewed)).group_by(Application.status)
+    ).all())
+    pending = {
+        stage: enrollment_count(pending_reviews(review_scope(stage, member.id), stage))
+        for stage in review_sets
+    }
+    activities = db.session.scalars(select(ApprovalDecision).where(
+        ApprovalDecision.reviewer_id == member.id, ApprovalDecision.stage.in_(("mentor", "advisor"))
+    ).order_by(ApprovalDecision.decided_at.desc(), ApprovalDecision.id.desc()).limit(6)).all()
+    return render_template(
+        "workspace/faculty.html", page="dashboard", member=member, counts=counts,
+        student_total=len(students), pending=pending, activities=activities,
+        folders=[(f, advisor_counts[f.id]) for f in folders[:4]],
+        groups=[(m, mentor_counts[m.id]) for m in groups[:4]],
+        payment_counts={stage: enrollment_count(
+            reviewer_fines(stage, member.id).where(Fine.status == "pending_verification")
+        ) for stage in review_sets},
+    )
+
+
+@workspace.get("/faculty/<page>")
+def faculty_section(page):
+    member = faculty_member()
+    if page in ("classes", "mentees"):
+        return faculty_folders(page)
+    if page == "profile":
+        return render_template("workspace/faculty.html", page=page, member=member)
+    if page != "records":
+        abort(404)
+    records = {}
+    for folder in db.session.scalars(folder_query().where(ClassFolder.archived_at.is_(None))):
+        for record in db.session.scalars(search_students(folder_roster(folder))):
+            records[(record.student_id, record.academic_year_id)] = (record, folder, None)
+    for group in db.session.scalars(group_query().order_by(MentorGroup.id)):
+        for record in db.session.scalars(search_students(group_roster(group))):
+            records.setdefault((record.student_id, record.academic_year_id), (record, None, group))
+    return render_template("workspace/faculty.html", page=page, records=sorted(
+        records.values(), key=lambda item: (item[0].student.name.casefold(), item[0].academic_year_id)
+    ))
 
 
 @workspace.get("/hod")
@@ -472,7 +555,7 @@ def group_detail(group_id):
     eligible = []
     if picker:
         eligible = db.session.scalars(search_students(filter_folders(candidates(group)))).all()
-    members = db.session.scalars(group_roster(group).order_by(Student.name)).all()
+    members = db.session.scalars(search_students(group_roster(group), "member_q")).all()
     return render_template(
         "workspace/directory.html", group=group, members=members, picker=picker, eligible=eligible,
         filters=filter_choices(), editable=current_year(group.academic_year), current_enrollment=today_enrollment,
@@ -545,10 +628,33 @@ def stage_reviewer(stage):
 def review_inbox(stage):
     reviewer = stage_reviewer(stage)
     query = review_scope(stage, reviewer.id, g.identity.code)
-    applications = db.session.scalars(
-        pending_reviews(query, stage).order_by(Application.submitted_at, Application.id)
-    ).all()
-    return render_template("workspace/review_inbox.html", applications=applications, stage=stage)
+    if stage == "hod":
+        applications = db.session.scalars(
+            pending_reviews(query, stage).order_by(Application.submitted_at, Application.id)
+        ).all()
+        return render_template("workspace/review_inbox.html", applications=applications, stage=stage)
+
+    if not faculty_navigation()[1][stage]:
+        abort(404)
+    status = request.args.get("status", "pending")
+    kind = request.args.get("kind", "")
+    if status not in ("pending", "approved", "rejected") or kind not in ("", *Application.KINDS):
+        abort(400)
+    if status == "pending":
+        query = pending_reviews(query, stage)
+    else:
+        query = query.where(Application.decisions.any(
+            (ApprovalDecision.stage == stage)
+            & (ApprovalDecision.decision == {"approved": "approve", "rejected": "reject"}[status])
+        ))
+    if kind:
+        query = query.where(Application.kind == kind)
+    query = query.join(Application.sheet).join(Student, Student.id == SemesterSheet.student_id)
+    applications = db.session.scalars(search_students(query).order_by(
+        Application.submitted_at.desc(), Application.id.desc()
+    )).all()
+    return render_template("workspace/review_inbox.html", applications=applications, stage=stage,
+                           status=status, kind=kind)
 
 
 def render_review(application, stage, query, error=None, fine_error=None):
@@ -629,10 +735,16 @@ def payment_inbox(stage):
     if stage not in ("mentor", "advisor"):
         abort(404)
     reviewer = stage_reviewer(stage)
-    fines = db.session.scalars(reviewer_fines(stage, reviewer.id).where(
-        Fine.status == "pending_verification"
-    ).order_by(Fine.assigned_at, Fine.id)).all()
-    return render_template("workspace/payment_inbox.html", fines=fines, stage=stage)
+    if not faculty_navigation()[1][stage]:
+        abort(404)
+    status = request.args.get("status", "pending_verification")
+    if status not in ("pending_verification", "outstanding", "verified", "all"):
+        abort(400)
+    query = reviewer_fines(stage, reviewer.id)
+    if status != "all":
+        query = query.where(Fine.status == status)
+    fines = db.session.scalars(query.order_by(Fine.assigned_at, Fine.id)).all()
+    return render_template("workspace/payment_inbox.html", fines=fines, stage=stage, status=status)
 
 
 def scoped_fine(query, fine_id):

@@ -9,8 +9,8 @@ if (toggle) {
   });
 }
 
-const trigger = document.querySelector('[data-student-menu]');
-const drawer = document.getElementById('student-menu');
+const trigger = document.querySelector("[data-portal-menu]");
+const drawer = trigger && document.getElementById(trigger.getAttribute("aria-controls"));
 if (trigger && drawer) {
   trigger.addEventListener('click', () => {
     drawer.showModal();
