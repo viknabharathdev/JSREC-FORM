@@ -522,7 +522,8 @@ class AuthEvent(db.Model):
     role = db.Column(db.String(10), nullable=False)
     action = db.Column(db.String(24), nullable=False)
     network_key = db.Column(db.String(64))
-    occurred_at = db.Column(db.DateTime, nullable=False)
+    occurred_at = db.Column(db.DateTime, nullable=False, index=True)
+    account = db.relationship(Account)
 
 
 class DemoAccount(db.Model):
@@ -560,6 +561,7 @@ class AdministrativeEvent(db.Model):
     action = db.Column(db.String(40), nullable=False)
     subject = db.Column(db.String(120), nullable=False)
     occurred_at = db.Column(db.DateTime, nullable=False, index=True)
+    actor = db.relationship(Account)
 
 
 class InstitutionalSetting(db.Model):

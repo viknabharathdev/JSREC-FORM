@@ -4,7 +4,8 @@ from datetime import datetime, timezone
 from functools import wraps
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import joinedload
 from werkzeug.security import check_password_hash
 
 from . import auth, notifications
@@ -12,7 +13,7 @@ from .applications import COLLEGE_TIME, display_ist
 from .extensions import begin_write, db
 from .institutional import SETTINGS, parse_setting, policy, record_event
 from .models import (
-    AcademicYear, Account, AccountSession, AdministrativeEvent, Administrator, Application,
+    AcademicYear, Account, AccountSession, AdministrativeEvent, Administrator, Application, AuthEvent,
     ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive, DepartmentHod, Faculty,
     Fine, InstitutionalSetting, MentorGroup, Section, Semester, Student, StudentAcademicYear, StudentRegistration, YearLevel,
 )
@@ -259,8 +260,28 @@ def section(section):
             statement = statement.where(Account.identifier.icontains(term, autoescape=True))
         context["accounts"] = db.paginate(statement.order_by(Account.identifier), per_page=30, max_per_page=30)
     elif section == "audit":
-        context["events"] = db.paginate(select(AdministrativeEvent).order_by(
-            AdministrativeEvent.id.desc()), per_page=30, max_per_page=30)
+        source = request.args.get("source", "institutional")
+        term = request.args.get("q", "").strip()[:120]
+        if source == "institutional":
+            event_model = AdministrativeEvent
+            statement = select(event_model).options(joinedload(AdministrativeEvent.actor))
+            query_terms = [AdministrativeEvent.subject.icontains(term, autoescape=True),
+                           AdministrativeEvent.actor.has(Account.identifier.icontains(term, autoescape=True))]
+        elif source == "authentication":
+            event_model = AuthEvent
+            statement = select(event_model).options(joinedload(AuthEvent.account))
+            query_terms = [AuthEvent.role.icontains(term, autoescape=True),
+                           AuthEvent.account.has(Account.identifier.icontains(term, autoescape=True))]
+        else:
+            abort(400)
+        if term:
+            statement = statement.where(or_(
+                event_model.action.icontains(term.replace(" ", "_"), autoescape=True), *query_terms,
+            ))
+        context.update(audit_source=source, audit_search=term, events=db.paginate(
+            statement.order_by(event_model.occurred_at.desc(), event_model.id.desc()),
+            per_page=30, max_per_page=30,
+        ))
     else:
         model, fields, labels = CATALOG[section]
         statement = select(model)

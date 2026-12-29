@@ -9,6 +9,7 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 - Preserve existing repository work. Inspect relevant files, reuse templates, functions, and services, and avoid unnecessary abstractions or regeneration. Keep tool output and explanations concise.
 - Maintain AGENTS.md and README.md as the only permanent guidance and checkpoint documentation. Add necessary source, tests, dependencies, and migrations. Avoid extra reports, screenshots, demos, assets, and temporary documents in the repository.
 - Never commit `.env`, real signatures, student records, credentials, or private documents. Use synthetic data and demo identities only in isolated tests.
+- Keep database and private signature backups in encrypted, operator-controlled storage. Test recovery in an isolated database. Preserve authorization and audit history during migration or recovery.
 - Perform development only. Do not deploy. Run relevant tests and resolve failures before claiming completion. Record the checkpoint in README.md and commit the completed work. Push the development branch when authorized and permitted.
 
 ## Semester records and student workflow
@@ -22,9 +23,10 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 
 ## Roles, assignments, and approvals
 
-- Keep demo identity and seed mechanisms test-only. Bind institutional accounts to verified profiles. Student self-service registration requires a single-use invitation issued by an authorized operator for a verified roster contact. Signup cannot change enrollments or reviewer assignments. Provision faculty and HODs through the institutional CLI. Resolve identities, grants, and ownership server-side.
+- Keep demo identity and seed mechanisms test-only. Bind institutional accounts to verified profiles. Student self-service registration requires a single-use invitation issued by an authorized operator for a verified roster contact. Signup cannot change enrollments or reviewer assignments. Provision faculty and HODs through the authorized Admin Portal or institutional CLI. Resolve identities, grants, and ownership server-side.
 
 - Account types are Student, Faculty, HOD, and Administrator. Provision administrators only through the operator CLI and scope their permissions. Require fresh password confirmation for sensitive administrative actions. Administrator accounts cannot enter reviewer or student workspaces. Faculty may serve as mentor, class advisor, or both.
+- Expose institutional and authentication audit events only to administrators with Audit Logs access. Exclude passwords, invitation and recovery codes, session tokens, and signature image contents from logs.
 - Enforce Student → Mentor → Class Advisor → HOD in sequence. Mentor approval sends the request to the advisor. Advisor approval sends it to the HOD, who makes the final decision. Require a reason for every rejection, preserve the entire decision history, and prevent skipped stages or duplicate actions.
 - Class and mentee group sizes vary without fixed counts, mandatory sizes, or hardcoded capacity limits. HODs see records within their assigned department.
 

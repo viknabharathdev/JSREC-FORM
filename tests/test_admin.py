@@ -2,10 +2,12 @@ from secrets import token_urlsafe
 
 import pytest
 from flask_migrate import downgrade, upgrade
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
+from sqlalchemy.exc import DBAPIError
 
+from jsrec_form.auth import utc_now
 from jsrec_form.extensions import db
-from jsrec_form.models import Account, AdministrativeEvent, InstitutionalSetting
+from jsrec_form.models import Account, AdministrativeEvent, AuthEvent, InstitutionalSetting
 from test_approvals import post
 from test_institutional_auth import institution, sign_in, unlock  # noqa: F401
 
@@ -93,3 +95,32 @@ def test_scoped_admin_and_migration_with_existing_accounts(institution):
     assert client.get("/admin/students").status_code == 403
     assert confirm_operator(client, password).status_code == 303
     assert post(client, "/admin/settings", key="POLL_SECONDS", value="0").status_code == 403
+
+
+def test_audit_search_pagination_and_no_security_metadata(operator):
+    app, client, _ = operator
+    network_marker = "0" * 64
+    with app.app_context():
+        account_id = db.session.scalar(select(Account.id).where(Account.identifier == "ADMIN-101"))
+        now = utc_now()
+        db.session.add_all(AdministrativeEvent(action="record_updated", subject=f"synthetic:{index}",
+                                              actor_id=account_id, occurred_at=now) for index in range(31))
+        db.session.add(AuthEvent(action="password_reset", role="admin", account_id=account_id,
+                                 network_key=network_marker, occurred_at=now))
+        db.session.commit()
+        with pytest.raises(DBAPIError, match="Administrative history is append-only"):
+            db.session.execute(update(AdministrativeEvent).values(subject="different"))
+        db.session.rollback()
+
+    page = client.get("/admin/audit", query_string={"q": "record updated"})
+    assert b"synthetic:30" in page.data and b"synthetic:0<" not in page.data
+    assert b"Next page" in page.data
+    second = client.get("/admin/audit", query_string={"q": "record updated", "page": 2})
+    assert b"synthetic:0" in second.data and b"synthetic:30" not in second.data
+    actor = client.get("/admin/audit", query_string={"q": "ADMIN-101"})
+    assert b"synthetic:30" in actor.data
+    authentication = client.get("/admin/audit", query_string={"source": "authentication", "q": "password reset"})
+    assert b"Password reset" in authentication.data and b"ADMIN-101" in authentication.data
+    assert network_marker.encode() not in authentication.data
+    empty = client.get("/admin/audit", query_string={"q": "%_'"})
+    assert b"No audit events match this search." in empty.data

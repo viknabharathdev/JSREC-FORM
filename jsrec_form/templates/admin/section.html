@@ -112,10 +112,26 @@
     {% else %}<tr><td colspan="4">No institutional accounts.</td></tr>{% endfor %}</tbody>
   </table></div>{{ pagination(accounts) }}
 {% elif events is defined %}
+  <form method="get" class="form-grid">
+    <label>Event source<select name="source">
+      <option value="institutional"{% if audit_source == 'institutional' %} selected{% endif %}>Institutional changes</option>
+      <option value="authentication"{% if audit_source == 'authentication' %} selected{% endif %}>Account and authentication activity</option>
+    </select></label>
+    <label>Search events<input type="search" name="q" maxlength="120" value="{{ audit_search }}"></label>
+    <button class="button primary">Search</button>
+  </form>
   <div class="table-responsive"><table class="table">
-    <thead><tr><th scope="col">Event</th><th scope="col">Subject</th><th scope="col">Operator</th><th scope="col">Time</th></tr></thead>
-    <tbody>{% for event in events.items %}<tr><td>{{ event.action|replace("_", " ")|capitalize }}</td><td>{{ event.subject }}</td><td>{{ event.actor_id or "Operator console" }}</td><td>{{ display_ist(event.occurred_at) }}</td></tr>
-    {% else %}<tr><td colspan="4">No administrative events.</td></tr>{% endfor %}</tbody>
+    <thead><tr><th scope="col">Event</th><th scope="col">{{ 'Role' if audit_source == 'authentication' else 'Subject' }}</th><th scope="col">{{ 'Account' if audit_source == 'authentication' else 'Operator' }}</th><th scope="col">Time (IST)</th></tr></thead>
+    <tbody>{% for event in events.items %}
+      <tr><td>{{ event.action|replace("_", " ")|capitalize }}</td>
+      {% if audit_source == 'authentication' %}
+      <td>{{ event.role|upper if event.role == 'hod' else event.role|capitalize }}</td>
+      <td>{{ event.account.identifier if event.account else '—' }}</td>
+      {% else %}
+      <td>{{ event.subject }}</td><td>{{ event.actor.identifier if event.actor else 'Operator console' }}</td>
+      {% endif %}
+      <td>{{ display_ist(event.occurred_at) }}</td></tr>
+    {% else %}<tr><td colspan="4">No audit events match this search.</td></tr>{% endfor %}</tbody>
   </table></div>{{ pagination(events) }}
 {% else %}
   <div class="table-responsive"><table class="table">

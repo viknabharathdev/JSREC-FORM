@@ -155,7 +155,70 @@ Dashboard activity and inbox pages refresh while visible and pause while a form 
 
 All four portals include an account-specific notification inbox with read and unread views. Migration 0016 adds notices for new reviews, decisions, fines, payments, PDF access changes and account updates. The inbox links to existing authorized pages. Notices are delivered inside the application.
 
-Pillow 13.0.0 remains the latest compatible release at this checkpoint. Its open advisory CVE-2026-137940 concerns ImageMath integer arithmetic. The application validates and normalizes PNG, JPEG, and WebP uploads using a format allowlist and uses image compositing for PDFs. Neither path uses ImageMath. [Pillow advisory](https://osv.dev/vulnerability/GHSA-rr9w-vmjp-9cg9)
+The CP-017 dependency audit identified one open advisory, CVE-2026-137940 in Pillow 13.0.0, with no published fix. Signature normalization accepts bounded PNG, JPEG, and WebP files. Normalization and PDF compositing do not call ImageMath, the API covered by the advisory. Recheck the installed dependencies when preparing a release. [Pillow advisory](https://osv.dev/vulnerability/GHSA-rr9w-vmjp-9cg9)
+
+## Audit and recovery
+
+Administrators with **Audit Logs** access can search institutional changes or account and authentication activity. Search by event, subject, account identifier or role. Results show up to 30 entries per page ordered by time, with the latest first. Authentication entries omit network digests and credential material.
+
+Back up MySQL before copying private signature files so all signatures referenced by the database snapshot can be included. Avoid schema changes during the snapshot. Use a dedicated database backup identity and TLS with certificate verification. Keep the backup on an encrypted volume accessible only to authorized operators. Back up the secret-store configuration, credentials, and encryption recovery keys through the institution’s secure secret-store process. They are excluded from the commands below.
+
+Run these commands from the checkout in Bash with MySQL 8.4 client tools. Set `BACKUP_VOLUME` to the mounted encrypted backup directory, `MYSQL_CA` to the authorized MySQL CA file, and `SIGNATURE_ROOT` to the private signature directory. These steps copy the policy overrides in MySQL, selected non-secret runtime settings, and the source revision.
+
+```bash
+umask 077
+mysql_config_editor set --login-path=jsrec-backup --host=mysql.institution.example --user=jsrec_backup --password
+read -r -p 'Source MySQL database: ' source_database
+backup_dir="$(mktemp -d "$BACKUP_VOLUME/jsrec-$(date -u +%Y%m%d)-XXXXXX")"
+mysqldump --login-path=jsrec-backup --ssl-mode=VERIFY_IDENTITY --ssl-ca="$MYSQL_CA" \
+  --single-transaction --triggers --no-tablespaces --set-gtid-purged=OFF \
+  --skip-add-drop-table --result-file="$backup_dir/database.sql" "$source_database" || exit 1
+tar -C "$SIGNATURE_ROOT" -cf "$backup_dir/signatures.tar" . || exit 1
+git rev-parse HEAD > "$backup_dir/revision.txt"
+for key in JSREC_ENV JSREC_SEMESTER_ALLOWANCE JSREC_LEAVE_ALLOWANCE JSREC_OD_ALLOWANCE JSREC_FINE_MAX_AMOUNT JSREC_POLL_SECONDS JSREC_AUTH_SESSION_MINUTES JSREC_AUTH_NETWORK_ATTEMPTS JSREC_TRUSTED_PROXY_HOPS; do
+  if [[ -v $key ]]; then printf '%s=%q\n' "$key" "${!key}"; fi
+done > "$backup_dir/runtime-policy.txt"
+(cd "$backup_dir" && sha256sum database.sql signatures.tar revision.txt runtime-policy.txt > SHA256SUMS)
+```
+
+Restore only into a new database on the approved isolated restore server. Set `RESTORE_VOLUME` to an encrypted location and `RESTORE_MYSQL_CA` to that server’s CA. Use a restore operator authorized to recreate the saved triggers with their stored definer. Verify the archive manifest and use the source revision and a fresh application secret in the isolated instance.
+
+```bash
+umask 077
+(cd "$backup_dir" && sha256sum --check SHA256SUMS) || exit 1
+mysql_config_editor set --login-path=jsrec-restore --host=mysql-restore.institution.example --user=jsrec_restore --password
+restore_mysql=(mysql --login-path=jsrec-restore --ssl-mode=VERIFY_IDENTITY --ssl-ca="$RESTORE_MYSQL_CA")
+restore_database="jsrec_restore_$(date -u +%Y%m%d%H%M%S)_$RANDOM"
+"${restore_mysql[@]}" --execute="CREATE DATABASE $restore_database CHARACTER SET utf8mb4" || exit 1
+"${restore_mysql[@]}" --database="$restore_database" < "$backup_dir/database.sql" || exit 1
+restore_signatures="$(mktemp -d "$RESTORE_VOLUME/jsrec-signatures-XXXXXX")"
+tar --no-same-owner --no-same-permissions -xf "$backup_dir/signatures.tar" -C "$restore_signatures" || exit 1
+export MYSQL_DATABASE="$restore_database"
+```
+
+Configure the isolated app’s MySQL host, user and password from the restore environment. Keep it on an isolated network. Run `python -m flask --app jsrec_form db current` and `python -m flask --app jsrec_form db check`, compare row counts and trigger definitions with the backup, and verify the private images using the stored hashes. This check uses the application's signature reader.
+
+```bash
+export JSREC_RESTORE_SIGNATURES="$restore_signatures"
+python - <<'PY'
+import os
+from sqlalchemy import select
+from jsrec_form import create_app
+from jsrec_form.extensions import db
+from jsrec_form.models import SignatureVersion
+from jsrec_form.signatures import read_signature
+
+app = create_app()
+app.config["SIGNATURE_DIRECTORY"] = os.environ["JSREC_RESTORE_SIGNATURES"]
+with app.app_context():
+    versions = db.session.scalars(select(SignatureVersion)).all()
+    for version in versions:
+        read_signature(version)
+    print(f"Verified {len(versions)} private signature images")
+PY
+```
+
+Review access changes made since the snapshot before authorizing any recovery cutover. Use a fresh signing secret and invalidate restored sessions, unused recovery codes, and pending invitations before returning a recovered instance to service. Preserve the original database and backup until the restore is accepted.
 
 ## Checkpoint status
 
@@ -180,5 +243,6 @@ Pillow 13.0.0 remains the latest compatible release at this checkpoint. Its open
 | CP-014 | Browser-based academic setup, roster imports, and assignment history | Implemented |
 | CP-015 | Verified signup, invitation management, and assisted account recovery | Implemented |
 | CP-016 | Four-portal frontend refinement, live updates, and private notifications | Implemented |
+| CP-017 | Searchable audit, security regression checks, and backup recovery | Implemented |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.
