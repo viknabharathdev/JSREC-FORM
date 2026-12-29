@@ -1,0 +1,29 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import csrf_field %}
+{% block page_title %}Roster import{% endblock %}
+{% block workspace %}
+<header class="page-intro"><h1>Roster import</h1></header>
+<section class="panel">
+  {% if errors %}<ul class="notice danger" role="alert">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+  {% if draft %}
+  <h2>Review {{ count }} student entries</h2>
+  {% if count > sample|length %}<p>Showing the first {{ sample|length }} validated entries.</p>{% endif %}
+  <div class="table-responsive"><table class="table">
+    <thead><tr><th scope="col">Register number</th><th scope="col">Name</th><th scope="col">Verified email</th><th scope="col">Class ID</th><th scope="col">Start date</th><th scope="col">Mentor group ID</th></tr></thead>
+    <tbody>{% for code, name, email, class_id, start, group in sample %}<tr><td>{{ code }}</td><td>{{ name }}</td><td>{{ email }}</td><td>{{ class_id }}</td><td>{{ start }}</td><td>{{ group or "—" }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <form class="actions" method="post" action="{{ url_for('admin.confirm_roster', draft_id=draft) }}">
+    {{ csrf_field(csrf) }}
+    <button class="button primary" name="action" value="import">Confirm import</button>
+    <button class="button secondary" name="action" value="cancel">Discard draft</button>
+  </form>
+  {% else %}
+  <p><a href="{{ url_for('admin.roster_template') }}">Download the CSV template</a>. Enter verified college emails and existing class and mentor group IDs.</p>
+  <form class="decision-form" method="post" enctype="multipart/form-data">
+    {{ csrf_field(csrf) }}
+    <label>Roster CSV (up to 1 MiB)<input name="roster" type="file" accept=".csv,text/csv" required></label>
+    <button class="button primary">Review roster</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

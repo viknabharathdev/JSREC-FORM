@@ -15,7 +15,7 @@ from .extensions import begin_write, db
 from .fines import FineConflict, FineError, assign_fine, record_payment, stage_fine, unresolved_fine, verify_payment
 from .institutional import policy
 from .models import (
-    AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department,
+    AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive,
     DepartmentHod, Faculty, Fine, HodAssignmentResolution,
     MentorAssignment, MentorGroup, PaymentDeclaration, Section, Semester, SemesterPdfEvent, SemesterSheet,
     SignatureVersion, Student, StudentAcademicYear, YearLevel,
@@ -122,7 +122,7 @@ def active(model, today=None):
 
 def current_year(year):
     today = date.today()
-    return year.starts_on <= today < year.ends_on
+    return year.starts_on <= today < year.ends_on and year.id != policy("PAUSED_YEAR")
 
 
 def folder_query():
@@ -201,6 +201,7 @@ def student_context():
     records = sorted(profile.academic_year_records, key=lambda r: r.academic_year.starts_on, reverse=True)
     record = next((
         r for r in records if r.academic_year.starts_on <= today < r.academic_year.ends_on
+        and r.academic_year_id != policy("PAUSED_YEAR")
     ), None)
     enrollment = today_enrollment(record, today) if record else None
     advisor = None
@@ -569,6 +570,8 @@ def create_folder():
         department = form_object(Department, "department_id")
         if department.code != g.identity.advisor_department:
             abort(404)
+        if auth.enabled() and db.session.get(DepartmentArchive, department.id):
+            raise ValueError("Choose an available department.")
         year = form_object(AcademicYear, "academic_year_id")
         if not current_year(year):
             raise ValueError("Choose the current academic year.")

@@ -44,42 +44,52 @@ def prompted_hash():
 def create_account(role, identifier, department, mentor):
     """Link an inactive account to an existing student or staff record."""
     code = identifier_or_error(identifier)
-    if (role == "student" and department) or (mentor and role != "faculty") or (role == "hod" and not department):
-        raise click.ClickException("Supply staff permissions appropriate for the account role.")
     password_hash = prompted_hash()
     begin_write()
+    try:
+        account = stage_institutional_account(role, code, password_hash, department, mentor)
+        db.session.flush()
+        audit("provisioned", role, account.id)
+        db.session.commit()
+    except ValueError as error:
+        db.session.rollback()
+        raise click.ClickException(str(error)) from None
+    except IntegrityError:
+        db.session.rollback()
+        raise click.ClickException("An account already exists for that identifier or profile.") from None
+    click.echo("Account created. Activate it after verifying its assignment.")
+
+
+def stage_institutional_account(role, code, password_hash, department, mentor):
+    if role not in {"student", "faculty", "hod"}:
+        raise ValueError("Select a student, faculty or HOD account.")
+    if (role == "student" and department) or (mentor and role != "faculty") or (role == "hod" and not department):
+        raise ValueError("Supply staff permissions appropriate for the account role.")
     scope = None
     if department:
         scope = db.session.scalar(select(Department).where(func.upper(Department.code) == department.upper()))
         if scope is None:
-            raise click.ClickException("Department was not found.")
+            raise ValueError("Department was not found.")
     student = faculty = None
     if role == "student":
         student = db.session.scalar(select(Student).where(func.upper(Student.registration_number) == code))
         if student is None:
-            raise click.ClickException("Create or import the authorized student profile first.")
+            raise ValueError("Create or import the authorized student profile first.")
     else:
         faculty = db.session.scalar(select(Faculty).where(func.upper(Faculty.staff_code) == code))
         if faculty is None:
-            raise click.ClickException("Create or import the authorized staff profile first.")
+            raise ValueError("Create or import the authorized staff profile first.")
         if role == "hod":
             assignment = db.session.get(DepartmentHod, scope.id)
             if assignment is None or assignment.faculty_id != faculty.id:
-                raise click.ClickException("The staff member is not configured as HOD of that department.")
+                raise ValueError("The staff member is not configured as HOD of that department.")
     account = Account(
         identifier=code, role=role, password_hash=password_hash,
         student_id=student.id if student else None, faculty_id=faculty.id if faculty else None,
         department_id=scope.id if scope else None, mentor_enabled=mentor,
     )
     db.session.add(account)
-    try:
-        db.session.flush()
-        audit("provisioned", role, account.id)
-        db.session.commit()
-    except IntegrityError:
-        db.session.rollback()
-        raise click.ClickException("An account already exists for that identifier or profile.") from None
-    click.echo("Account created. Activate it after verifying its assignment.")
+    return account
 
 
 def locked_account(code):

@@ -1,14 +1,11 @@
 """Manual fine and payment transitions, serialized on the parent application."""
 from datetime import date, datetime, timezone
 from decimal import Decimal
-import re
 
 from .applications import COLLEGE_TIME
 from .extensions import db
+from .institutional import MONEY
 from .models import Fine, PaymentDeclaration, PaymentVerification
-
-
-MONEY = re.compile(r"[0-9]{1,8}(?:\.[0-9]{1,2})?")
 
 
 class FineError(ValueError):

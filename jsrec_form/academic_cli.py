@@ -12,7 +12,7 @@ from . import auth
 from .applications import add_enrollment_sheets
 from .extensions import begin_write, db
 from .models import (
-    AcademicYear, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentHod, Faculty,
+    AcademicYear, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive, DepartmentHod, Faculty,
     MentorAssignment, MentorGroup, Section, Semester, SemesterSheet, Student, StudentAcademicYear,
     StudentRegistration, YearLevel,
 )
@@ -88,60 +88,9 @@ def list_catalog(kind):
 @click.argument("values", nargs=-1, required=True)
 def add(kind, values):
     """Add one configuration record, without replacing historical records."""
-    model, names = CATALOG[kind]
-    if len(values) != len(names):
-        raise click.ClickException(f"Expected {' '.join(names)}.")
     begin_write()
     try:
-        data = {}
-        for name, value in zip(names, values, strict=True):
-            if name in FOREIGN:
-                data[name] = lookup(FOREIGN[name], value).id
-            elif name.endswith("_on"):
-                data[name] = date.fromisoformat(value)
-            else:
-                data[name] = field(value, model.__table__.c[name].type.length)
-        if kind == "staff":
-            data["staff_code"] = auth.normalize_identifier(data["staff_code"])
-            if not data["staff_code"]:
-                raise ValueError("Enter an institutional staff code.")
-        if kind == "department":
-            data["code"] = data["code"].upper()
-        if kind in ("year", "semester"):
-            start, end = data["starts_on"], data["ends_on"]
-            if start >= end:
-                raise ValueError("The end date must be after the start date.")
-            periods = select(model.id).where(model.starts_on < end, model.ends_on > start)
-            if kind == "semester":
-                year = lookup(AcademicYear, data["academic_year_id"])
-                # Lock the owning year before checking overlapping terms or making sheets.
-                db.session.execute(select(AcademicYear.id).where(AcademicYear.id == year.id).with_for_update())
-                if not year.starts_on <= start < end <= year.ends_on:
-                    raise ValueError("The semester must be within its academic year.")
-                periods = periods.where(Semester.academic_year_id == year.id)
-            if db.session.scalar(periods.limit(1)):
-                raise ValueError("Academic periods of the same type cannot overlap.")
-        if kind == "advisor":
-            folder = lookup(ClassFolder, data["class_folder_id"])
-            if folder.archived_at or not folder.academic_year.starts_on <= data["starts_on"] < folder.academic_year.ends_on:
-                raise ValueError("Choose an active class and a date within its academic year.")
-            if db.session.scalar(select(ClassAdvisorAssignment.id).where(
-                ClassAdvisorAssignment.class_folder_id == folder.id,
-                (ClassAdvisorAssignment.ends_on.is_(None) | (ClassAdvisorAssignment.ends_on > data["starts_on"])),
-            ).limit(1)):
-                raise ValueError("The start date would overlap a saved advisor assignment.")
-        row = model(**data)
-        db.session.add(row)
-        if kind == "semester":
-            db.session.flush()
-            records = db.session.scalars(select(StudentAcademicYear).where(
-                StudentAcademicYear.academic_year_id == row.academic_year_id,
-                StudentAcademicYear.enrollments.any(
-                    (ClassEnrollment.starts_on < row.ends_on)
-                    & (ClassEnrollment.ends_on.is_(None) | (ClassEnrollment.ends_on > row.starts_on))
-                ),
-            )).all()
-            db.session.add_all(SemesterSheet(student_year=record, semester_id=row.id) for record in records)
+        row = add_catalog(kind, values)
         save()
     except ValueError as exc:
         db.session.rollback()
@@ -151,6 +100,64 @@ def add(kind, values):
         raise click.ClickException("The configuration conflicts with an existing record.") from None
     key = row.department_id if kind == "hod" else row.id
     click.echo(f"Added {kind} #{key}.")
+
+
+def add_catalog(kind, values):
+    model, names = CATALOG[kind]
+    if len(values) != len(names):
+        raise ValueError(f"Expected {' '.join(names)}.")
+    data = {}
+    for name, value in zip(names, values, strict=True):
+        if name in FOREIGN:
+            data[name] = lookup(FOREIGN[name], value).id
+        elif name.endswith("_on"):
+            data[name] = date.fromisoformat(value)
+        else:
+            data[name] = field(value, model.__table__.c[name].type.length)
+    if kind == "staff":
+        data["staff_code"] = auth.normalize_identifier(data["staff_code"])
+        if not data["staff_code"]:
+            raise ValueError("Enter an institutional staff code.")
+    if kind == "department":
+        data["code"] = data["code"].upper()
+    if kind in {"class", "hod"} and db.session.get(DepartmentArchive, data["department_id"]):
+        raise ValueError("Choose an available department.")
+    if kind in ("year", "semester"):
+        start, end = data["starts_on"], data["ends_on"]
+        if start >= end:
+            raise ValueError("The end date must be after the start date.")
+        periods = select(model.id).where(model.starts_on < end, model.ends_on > start)
+        if kind == "semester":
+            year = lookup(AcademicYear, data["academic_year_id"])
+            # Lock the owning year before checking overlapping terms or making sheets.
+            db.session.execute(select(AcademicYear.id).where(AcademicYear.id == year.id).with_for_update())
+            if not year.starts_on <= start < end <= year.ends_on:
+                raise ValueError("The semester must be within its academic year.")
+            periods = periods.where(Semester.academic_year_id == year.id)
+        if db.session.scalar(periods.limit(1)):
+            raise ValueError("Academic periods of the same type cannot overlap.")
+    if kind == "advisor":
+        folder = lookup(ClassFolder, data["class_folder_id"])
+        if folder.archived_at or not folder.academic_year.starts_on <= data["starts_on"] < folder.academic_year.ends_on:
+            raise ValueError("Choose an active class and a date within its academic year.")
+        if db.session.scalar(select(ClassAdvisorAssignment.id).where(
+            ClassAdvisorAssignment.class_folder_id == folder.id,
+            (ClassAdvisorAssignment.ends_on.is_(None) | (ClassAdvisorAssignment.ends_on > data["starts_on"])),
+        ).limit(1)):
+            raise ValueError("The start date would overlap a saved advisor assignment.")
+    row = model(**data)
+    db.session.add(row)
+    if kind == "semester":
+        db.session.flush()
+        records = db.session.scalars(select(StudentAcademicYear).where(
+            StudentAcademicYear.academic_year_id == row.academic_year_id,
+            StudentAcademicYear.enrollments.any(
+                (ClassEnrollment.starts_on < row.ends_on)
+                & (ClassEnrollment.ends_on.is_(None) | (ClassEnrollment.ends_on > row.starts_on))
+            ),
+        )).all()
+        db.session.add_all(SemesterSheet(student_year=record, semester_id=row.id) for record in records)
+    return row
 
 
 REQUIRED_COLUMNS = {"registration_number", "name", "college_email", "class_id", "starts_on"}

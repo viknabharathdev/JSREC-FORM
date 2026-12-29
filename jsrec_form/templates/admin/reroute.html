@@ -1,0 +1,18 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import csrf_field %}
+{% block page_title %}Pending reviewer resolution{% endblock %}
+{% block workspace %}
+<header class="page-intro"><h1>Pending reviewer resolution</h1></header>
+<section class="panel"><h2>Application #{{ application.id }}</h2>
+  <p>{{ application.status|replace("_", " ")|capitalize }}</p>
+  <p>Saved reviewer · {{ before.name if before else "Unassigned" }}</p>
+  {% if after and before != after %}
+    <p>Proposed reviewer · {{ after.name }}</p>
+    <form method="post" class="decision-form">
+      {{ csrf_field(csrf) }}<input type="hidden" name="stamp" value="{{ stamp }}">
+      <label>Reason<input name="reason" maxlength="45" required></label>
+      <button class="button primary">Confirm reviewer change</button>
+    </form>
+  {% else %}<p>No eligible reviewer change is available. Requests with a fine at this stage stay with the original reviewer.</p>{% endif %}
+</section>
+{% endblock %}

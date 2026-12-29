@@ -1,0 +1,17 @@
+{% extends "workspace/layout.html" %}
+{% block page_title %}{{ department.name }}{% endblock %}
+{% block workspace %}
+<header class="page-intro"><div><h1>{{ department.name }}</h1><p>{{ department.code }}</p></div>
+  <a class="button secondary" href="{{ url_for('admin.section', section='students', department_id=department.id) }}">View department roster</a>
+</header>
+<section class="panel"><h2>Classes</h2>
+  <ul>{% for item in classes.items %}<li>{{ item.name }} · {{ item.academic_year.name }}{% if item.archived_at %} · Archived{% endif %}</li>
+  {% else %}<li>No classes configured.</li>{% endfor %}</ul>
+  {% if classes.has_prev %}<a href="{{ url_for('admin.department_detail',department_id=department.id,page=classes.prev_num) }}">Previous page</a>{% endif %}
+  {% if classes.has_next %}<a href="{{ url_for('admin.department_detail',department_id=department.id,page=classes.next_num) }}">Next page</a>{% endif %}
+</section>
+<section class="panel"><h2>Assigned faculty</h2>
+  <ul>{% for member in faculty %}<li>{{ member.name }} · {{ member.staff_code }}</li>
+  {% else %}<li>No faculty assignments.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

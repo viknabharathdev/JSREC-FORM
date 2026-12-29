@@ -3,7 +3,7 @@ from sqlalchemy import select
 
 from . import auth, demo, registration
 from .extensions import db
-from .models import AcademicYear, Department, Section, YearLevel
+from .models import AcademicYear, Department, DepartmentArchive, Section, YearLevel
 
 
 pages = Blueprint("pages", __name__)
@@ -78,7 +78,9 @@ def signup():
             flash("Your account is active. Sign in with your register number and password.", "success")
             return redirect(url_for("pages.login", role="student"), code=303)
     fields = [
-        (field, label, db.session.scalars(select(model).order_by(model.name)).all())
+        (field, label, db.session.scalars(select(model).where(
+            ~Department.id.in_(select(DepartmentArchive.department_id)) if model is Department else True
+        ).order_by(model.name)).all())
         for field, label, model in zip(registration.PLACEMENT, ("Department", "Academic year", "Year level", "Section"),
                                        (Department, AcademicYear, YearLevel, Section), strict=True)
     ]

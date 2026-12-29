@@ -1,16 +1,17 @@
 """Institutional privileges, audit records, and runtime policy overrides."""
 
 from decimal import Decimal
+import re
 
 from flask import current_app, g, has_request_context
 from sqlalchemy import select
 
 from .auth import utc_now
 from .extensions import db
-from .fines import MONEY
 from .models import AdministrativeEvent, InstitutionalSetting
 
 
+MONEY = re.compile(r"[0-9]{1,8}(?:\.[0-9]{1,2})?")
 SCOPES = ("academic", "accounts", "invitations", "settings", "audit")
 SETTINGS = {
     "SEMESTER_ALLOWANCE": "Combined semester allowance",
@@ -47,4 +48,6 @@ def policy(key):
                 )).all())
         if key in g.institution_settings:
             return parse_setting(key, g.institution_settings[key])
+    if key in {"PAUSED_YEAR", "PAUSED_SEMESTER"}:
+        return None
     return current_app.config[key]

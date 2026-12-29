@@ -1,0 +1,25 @@
+{% extends "workspace/layout.html" %}
+{% block page_title %}Student history{% endblock %}
+{% block workspace %}
+<header class="page-intro"><div><h1>{{ student.name }}</h1><p>{{ student.registration_number }}</p></div>
+  <a class="button secondary" href="{{ url_for('admin.edit_record', kind='student', record_id=student.id) }}">Edit profile</a>
+  <a class="button secondary" href="{{ url_for('admin.academic_change', operation='placement', student=student.id) }}">Transfer or promote</a>
+  {% if "accounts" in g.admin_scopes %}<a class="button secondary" href="{{ url_for('admin.section', section='accounts', q=student.registration_number) }}">Manage account</a>{% endif %}
+</header>
+{% for record in student.academic_year_records|sort(attribute="academic_year.starts_on", reverse=true) %}
+<section class="panel">
+  <h2>{{ record.academic_year.name }}</h2>
+  <h3>Enrollment history</h3>
+  <ul>{% for entry in record.enrollments %}<li>{{ entry.class_folder.name }} · {{ entry.starts_on }} to {{ entry.ends_on or 'present' }}</li>
+  {% else %}<li>No enrollments saved.</li>{% endfor %}</ul>
+  <h3>Mentor assignment history</h3>
+  <ul>{% for entry in record.mentor_assignments %}<li>{{ entry.group.mentor.name }} · {{ entry.starts_on }} to {{ entry.ends_on or 'present' }}</li>
+  {% else %}<li>No mentor assignments saved.</li>{% endfor %}</ul>
+  <h3>Semester record history</h3>
+  <ul>{% for sheet in record.semester_sheets %}<li>{{ sheet.semester.name }} · {{ sheet.applications|length }} applications
+    {% if sheet.applications %}<ul>{% for entry in sheet.applications %}<li>{{ entry.kind|upper }} #{{ entry.id }} · {{ entry.status|replace('_', ' ')|capitalize }}</li>{% endfor %}</ul>{% endif %}
+  </li>{% else %}<li>No semester sheets saved.</li>{% endfor %}</ul>
+</section>
+{% else %}<p class="panel empty">No academic history is recorded for this student.</p>
+{% endfor %}
+{% endblock %}

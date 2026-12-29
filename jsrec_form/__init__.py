@@ -9,6 +9,7 @@ from werkzeug.security import generate_password_hash
 from . import models  # noqa: F401  (register model metadata for Flask-Migrate)
 from .account_cli import accounts
 from .admin import SECTIONS, admin
+from . import admin_academics  # noqa: F401 (register academic routes)
 from .institutional import policy
 from .academic_cli import academic
 from .config import load_config

@@ -564,3 +564,17 @@ class AdministrativeEvent(db.Model):
 class InstitutionalSetting(db.Model):
     key = db.Column(db.String(32), primary_key=True)
     value = db.Column(db.String(32), nullable=False)
+
+
+class DepartmentArchive(db.Model):
+    department_id = db.Column(db.ForeignKey("department.id"), primary_key=True)
+    archived_at = db.Column(db.DateTime, nullable=False)
+
+
+class RosterImportDraft(db.Model):
+    from sqlalchemy.dialects.mysql import MEDIUMTEXT
+
+    id = db.Column(db.Integer, primary_key=True)
+    actor_id = db.Column(db.ForeignKey("account.id"), nullable=False, index=True)
+    content = db.Column(db.Text().with_variant(MEDIUMTEXT(), "mysql"), nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False, index=True)

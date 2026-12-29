@@ -1,0 +1,16 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import csrf_field %}
+{% block page_title %}Review academic change{% endblock %}
+{% block workspace %}
+<header class="page-intro"><h1>Review academic change</h1></header>
+<section class="panel">
+  <h2>{{ title }}</h2>
+  <dl class="profile-grid">{% for label, value in descriptions %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+  <p>{{ affected|length }} pending applications affected. The saved reviewers and approval history will be retained.</p>
+  {% if affected %}<ul>{% for identifier, status, mentor, advisor, hod in affected[:20] %}<li>Application #{{ identifier }} · {{ status|replace("_", " ")|capitalize }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post">
+    {{ csrf_field(csrf) }}<input type="hidden" name="stamp" value="{{ stamp }}">
+    <button class="button primary">Confirm academic change</button>
+  </form>
+</section>
+{% endblock %}

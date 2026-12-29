@@ -103,7 +103,9 @@ Approvals stay with the reviewers recorded for the application. CP-004 applicati
 
 Run `flask --app jsrec_form accounts create-admin ADMIN_ID "Administrator name"` from the authorized operator console. Enter a new password when prompted, then run `flask --app jsrec_form accounts set-active ADMIN_ID active`. Omit `--scope` for a full institutional administrator, or repeat `--scope` to grant only the necessary permissions from `academic`, `accounts`, `invitations`, `settings` and `audit`. Use **Authorized Admin Login** at `/admin/login`. Initial provisioning and changes to administrator access stay with the operator console.
 
-The Admin Portal shows institutional totals and current academic periods. Re-enter the administrator password to change student or staff account status or save system settings. Deactivation revokes existing sessions. A cleared system setting restores its environment default. Type-specific allowances configured in the environment remain in effect. Migration 0013 adds administrative accounts, append-only audit records and policy overrides, with downgrade blocked once those records exist.
+The Admin Portal shows institutional totals and current academic periods. Use its academic pages to configure departments, academic years, semesters, year levels, sections, classes, cohort numbers and roster records. Preview CSV uploads before committing them. Private drafts expire after 15 minutes and are scoped to the issuing administrator. Provision an inactive staff account in Account Management, then activate it once its role and assignment are verified. Re-enter the administrator password to change student or staff account status or save system settings. Deactivation revokes existing sessions. A cleared system setting restores its environment default. Type-specific allowances configured in the environment remain in effect. Migration 0013 adds administrative accounts, append-only audit records and policy overrides, with downgrade blocked once those records exist.
+
+Use the Assignments and HOD Management pages to preview transfers, promotions and reviewer changes before confirming. Current requests retain their saved reviewers. If an administrator explicitly resolves a pending review, the portal shows the current authorized replacement and records the previous assignment and reason. Requests with a fine at that stage stay with the reviewer who assigned it. Pausing a period closes it to new requests while preserving its records. Migration 0014 adds department archives and private roster review drafts.
 
 ## Manual fines and payment verification
 
@@ -169,3 +171,4 @@ Pillow 13.0.0 remains the latest compatible release at this checkpoint. Its open
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.
 | CP-013 | Institutional admin portal and scoped administrative access | Implemented |
+| CP-014 | Browser-based academic setup, roster imports, and assignment history | Implemented |

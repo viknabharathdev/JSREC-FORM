@@ -1,7 +1,7 @@
 import os
 from decimal import Decimal
 
-from .fines import MONEY
+from .institutional import MONEY
 
 from sqlalchemy import URL
 

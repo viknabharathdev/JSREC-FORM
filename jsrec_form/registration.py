@@ -6,14 +6,17 @@ import re
 from secrets import token_urlsafe
 
 import click
-from sqlalchemy import select
+from sqlalchemy import Integer, cast, select
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash
 
 from . import auth
 from .applications import COLLEGE_TIME
 from .extensions import begin_write, db
-from .models import AcademicYear, Account, ClassEnrollment, ClassFolder, Student, StudentRegistration
+from .models import (
+    AcademicYear, Account, ClassEnrollment, ClassFolder, DepartmentArchive, InstitutionalSetting,
+    Student, StudentRegistration,
+)
 
 
 PLACEMENT = ("department_id", "academic_year_id", "year_level_id", "section_id")
@@ -33,6 +36,10 @@ def current_enrollments():
     return select(ClassEnrollment).join(ClassEnrollment.class_folder).join(ClassFolder.academic_year).where(
         ClassFolder.archived_at.is_(None), AcademicYear.starts_on <= today, AcademicYear.ends_on > today,
         ClassEnrollment.starts_on <= today, ClassEnrollment.ends_on.is_(None),
+        ~ClassFolder.department_id.in_(select(DepartmentArchive.department_id)),
+        ~AcademicYear.id.in_(select(cast(InstitutionalSetting.value, Integer)).where(
+            InstitutionalSetting.key == "PAUSED_YEAR"
+        )),
     )
 
 

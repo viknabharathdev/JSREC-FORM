@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 
 from .extensions import db
+from .institutional import policy
 from .models import Application, DepartmentHod, Semester, SemesterSheet
 
 
@@ -23,6 +24,7 @@ def current_sheet(record, today):
     matching = [
         sheet for sheet in record.semester_sheets
         if sheet.semester.starts_on <= today < sheet.semester.ends_on
+        and sheet.semester_id != policy("PAUSED_SEMESTER")
     ]
     return matching[0] if len(matching) == 1 else None
 

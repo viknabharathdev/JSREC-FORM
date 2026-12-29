@@ -13,8 +13,8 @@ from .extensions import begin_write, db
 from .institutional import SETTINGS, parse_setting, policy, record_event
 from .models import (
     AcademicYear, Account, AccountSession, AdministrativeEvent, Administrator, Application,
-    ClassAdvisorAssignment, ClassFolder, Department, DepartmentHod, Faculty,
-    Fine, InstitutionalSetting, MentorGroup, Semester, Student, StudentRegistration,
+    ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive, DepartmentHod, Faculty,
+    Fine, InstitutionalSetting, MentorGroup, Section, Semester, Student, StudentAcademicYear, StudentRegistration, YearLevel,
 )
 
 
@@ -102,10 +102,11 @@ def dashboard_count(model, *conditions):
 def dashboard():
     today = datetime.now(COLLEGE_TIME).date()
     year = db.session.scalars(select(AcademicYear).where(
-        AcademicYear.starts_on <= today, AcademicYear.ends_on > today
+        AcademicYear.starts_on <= today, AcademicYear.ends_on > today, AcademicYear.id != (policy("PAUSED_YEAR") or 0)
     ).order_by(AcademicYear.starts_on.desc(), AcademicYear.id)).first()
     semesters = db.session.scalars(select(Semester).where(
-        Semester.academic_year_id == year.id, Semester.starts_on <= today, Semester.ends_on > today
+        Semester.academic_year_id == year.id, Semester.starts_on <= today, Semester.ends_on > today,
+        Semester.id != (policy("PAUSED_SEMESTER") or 0)
     ).order_by(Semester.name)).all() if year else []
     pending = dict(db.session.execute(select(Application.kind, func.count()).where(
         Application.status.in_(("pending_mentor", "pending_advisor", "pending_hod"))
@@ -115,7 +116,7 @@ def dashboard():
         ("Active student accounts", dashboard_count(Account, Account.role == "student", Account.active.is_(True))),
         ("Faculty profiles", dashboard_count(Faculty)),
         ("HODs", db.session.scalar(select(func.count(func.distinct(DepartmentHod.faculty_id))))),
-        ("Departments", dashboard_count(Department)),
+        ("Available departments", dashboard_count(Department, ~Department.id.in_(select(DepartmentArchive.department_id)))),
         ("Active classes", dashboard_count(ClassFolder, ClassFolder.archived_at.is_(None))),
         ("Pending registrations", dashboard_count(StudentRegistration,
             StudentRegistration.invitation_digest.is_not(None), StudentRegistration.consumed_at.is_(None),
@@ -231,16 +232,67 @@ def section(section):
         abort(404)
     title, scope = item
     require_scope(scope)
-    context = dict(section=section, title=title, fresh=fresh_confirmation())
+    from .admin_academics import CREATE, TITLES
+
+    context = dict(section=section, title=title, fresh=fresh_confirmation(),
+                   create=CREATE.get(section, ()), titles=TITLES, today=datetime.now(COLLEGE_TIME).date())
+
     if section == "settings":
         context["settings"] = [(key, label, policy(key)) for key, label in SETTINGS.items()]
     elif section == "accounts":
-        context["accounts"] = db.paginate(select(Account).order_by(Account.identifier), per_page=30, max_per_page=30)
+        statement = select(Account)
+        term = request.args.get("q", "").strip()[:48]
+        if term:
+            statement = statement.where(Account.identifier.icontains(term, autoescape=True))
+        context["accounts"] = db.paginate(statement.order_by(Account.identifier), per_page=30, max_per_page=30)
     elif section == "audit":
         context["events"] = db.paginate(select(AdministrativeEvent).order_by(
             AdministrativeEvent.id.desc()), per_page=30, max_per_page=30)
     else:
         model, fields, labels = CATALOG[section]
-        page = db.paginate(select(model).order_by(*model.__table__.primary_key.columns), per_page=30, max_per_page=30)
+        statement = select(model)
+        if section == "students":
+            context["filters"] = [
+                (name, label, db.session.scalars(select(entity).order_by(entity.name)).all())
+                for name, label, entity in (("department_id", "Department", Department),
+                    ("academic_year_id", "Academic year", AcademicYear), ("section_id", "Section", Section))
+            ]
+            filters = {key: request.args.get(key, type=int) for key in
+                       ("department_id", "academic_year_id", "section_id")}
+            if any(filters.values()):
+                enrollment = select(ClassEnrollment.id).join(ClassFolder, ClassEnrollment.class_folder_id == ClassFolder.id).where(
+                    ClassEnrollment.student_id == Student.id,
+                    ClassEnrollment.ends_on.is_(None) | (ClassEnrollment.ends_on > datetime.now(COLLEGE_TIME).date()),
+                )
+                for key, value in filters.items():
+                    if value:
+                        enrollment = enrollment.where(getattr(ClassFolder, key) == value)
+                statement = statement.where(enrollment.exists())
+            status = request.args.get("account_status")
+            account = select(Account.id).where(Account.student_id == Student.id)
+            if status == "unregistered":
+                statement = statement.where(~account.exists())
+            elif status in {"active", "inactive"}:
+                statement = statement.where(account.where(Account.active.is_(status == "active")).exists())
+            term = request.args.get("q", "").strip()[:160]
+            if term:
+                statement = statement.where(Student.name.icontains(term, autoescape=True)
+                                            | Student.registration_number.icontains(term, autoescape=True))
+        if section == "departments":
+            context["archived"] = set(db.session.scalars(select(DepartmentArchive.department_id)))
+        if section == "classes":
+            context["coordinates"] = [
+                ("level", "Year levels", db.session.scalars(select(YearLevel).order_by(YearLevel.name)).all()),
+                ("section", "Sections", db.session.scalars(select(Section).order_by(Section.name)).all()),
+            ]
+        if section in {"years", "semesters"}:
+            context["paused_id"] = policy("PAUSED_YEAR" if section == "years" else "PAUSED_SEMESTER")
+        if section == "assignments":
+            context["groups"] = db.session.scalars(select(MentorGroup).order_by(MentorGroup.name).limit(30)).all()
+            context["pending"] = db.session.scalars(select(Application).where(
+                Application.status.in_(("pending_mentor", "pending_advisor", "pending_hod"))
+            ).order_by(Application.id.desc()).limit(30)).all()
+        page = db.paginate(statement.order_by(*model.__table__.primary_key.columns), per_page=30, max_per_page=30)
         context.update(fields=fields, labels=labels, page=page)
+
     return render_template("admin/section.html", **context)
