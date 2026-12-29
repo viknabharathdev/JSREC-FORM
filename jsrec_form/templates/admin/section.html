@@ -1,0 +1,59 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import csrf_field %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block crumbs %}<span aria-current="page">{{ title }}</span>{% endblock %}
+{% macro pagination(results) %}
+  {% if results.pages > 1 %}
+  <nav class="actions" aria-label="Page navigation">
+    {% if results.has_prev %}<a class="button secondary" href="{{ url_for('admin.section', section=section, page=results.prev_num) }}">Previous page</a>{% endif %}
+    <span>Page {{ results.page }} of {{ results.pages }}</span>
+    {% if results.has_next %}<a class="button secondary" href="{{ url_for('admin.section', section=section, page=results.next_num) }}">Next page</a>{% endif %}
+  </nav>
+  {% endif %}
+{% endmacro %}
+{% block workspace %}
+<header class="page-intro"><h1>{{ title }}</h1></header>
+<section class="panel">
+{% if section in ('accounts', 'settings') and not fresh %}
+  <p><a href="{{ url_for('admin.confirm') }}">Confirm your identity</a> to change these records.</p>
+{% endif %}
+{% if settings is defined %}
+  {% for key, label, value in settings %}
+    {% if fresh %}
+    <form class="form-grid" method="post" action="{{ url_for('admin.save_setting') }}">
+      {{ csrf_field(csrf) }}
+      <input type="hidden" name="key" value="{{ key }}">
+      <label>{{ label }}<input name="value" inputmode="decimal" maxlength="32" value="{{ value }}"></label>
+      <button class="button primary">Save setting</button>
+    </form>
+    {% else %}<p>{{ label }} · {{ value }}</p>{% endif %}
+  {% endfor %}
+  {% if fresh %}<p class="muted">Clear a field and save to restore its configured default.</p>{% endif %}
+{% elif accounts is defined %}
+  <div class="table-responsive">
+  <table class="table"><caption class="visually-hidden">Institutional accounts</caption>
+    <thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+    <tbody>{% for account in accounts.items %}
+      <tr><td>{{ account.identifier }}</td><td>{{ account.role|capitalize }}</td><td>{{ "Active" if account.active else "Inactive" }}</td>
+      <td>{% if account.role != "admin" and fresh %}
+        <form method="post" action="{{ url_for('admin.set_account_status', account_id=account.id) }}">
+          {{ csrf_field(csrf) }}
+          <button class="button secondary" name="state" value="{{ 'inactive' if account.active else 'active' }}" aria-label="{{ 'Deactivate' if account.active else 'Activate' }} {{ account.identifier }}">{{ 'Deactivate' if account.active else 'Activate' }}</button>
+        </form>{% elif account.role == "admin" %}Operator-managed{% else %}—{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4">No institutional accounts.</td></tr>{% endfor %}</tbody>
+  </table></div>{{ pagination(accounts) }}
+{% elif events is defined %}
+  <div class="table-responsive"><table class="table">
+    <thead><tr><th scope="col">Event</th><th scope="col">Subject</th><th scope="col">Operator</th><th scope="col">Time</th></tr></thead>
+    <tbody>{% for event in events.items %}<tr><td>{{ event.action|replace("_", " ")|capitalize }}</td><td>{{ event.subject }}</td><td>{{ event.actor_id or "Operator console" }}</td><td>{{ display_ist(event.occurred_at) }}</td></tr>
+    {% else %}<tr><td colspan="4">No administrative events.</td></tr>{% endfor %}</tbody>
+  </table></div>{{ pagination(events) }}
+{% else %}
+  <div class="table-responsive"><table class="table">
+    <thead><tr>{% for label in labels %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for item in page.items %}<tr>{% for field in fields %}<td>{{ item|attr(field) if item|attr(field) is not none else "—" }}</td>{% endfor %}</tr>
+    {% else %}<tr><td colspan="{{ labels|length }}">No records are configured.</td></tr>{% endfor %}</tbody>
+  </table></div>{{ pagination(page) }}
+{% endif %}
+</section>
+{% endblock %}

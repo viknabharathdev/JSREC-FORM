@@ -9,10 +9,11 @@
   <nav class="entry-grid" aria-label="Sign-in options">
     {% for role, label in portals.items() %}
       <a class="entry-card" href="{{ url_for('pages.login', role=role) }}">
-        <h2>{{ label }} Login</h2>
+        <h2>{{ 'Authorized ' if role == 'admin' }}{{ label }} Login</h2>
         <p>{{ {'student': 'Apply for Leave or OD and track your semester record.',
                'faculty': 'Review requests and manage your classes and mentees.',
-               'hod': 'Review applications and semester records in your department.'}[role] }}</p>
+               'hod': 'Review applications and semester records in your department.',
+               'admin': 'Manage academic setup and institutional accounts.'}[role] }}</p>
         <span aria-hidden="true">Sign in →</span>
       </a>
     {% endfor %}

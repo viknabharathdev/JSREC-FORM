@@ -494,7 +494,9 @@ class Account(db.Model):
             "AND department_id IS NULL AND mentor_enabled = FALSE) OR "
             "(role = 'faculty' AND student_id IS NULL AND faculty_id IS NOT NULL) OR "
             "(role = 'hod' AND student_id IS NULL AND faculty_id IS NOT NULL "
-            "AND department_id IS NOT NULL AND mentor_enabled = FALSE)",
+            "AND department_id IS NOT NULL AND mentor_enabled = FALSE) OR "
+            "(role = 'admin' AND student_id IS NULL AND faculty_id IS NULL "
+            "AND department_id IS NULL AND mentor_enabled = FALSE)",
             name="ck_account_role_profile",
         ),
     )
@@ -542,3 +544,23 @@ class StudentRegistration(db.Model):
 
     student = db.relationship(Student)
     enrollment = db.relationship(ClassEnrollment)
+
+
+
+class Administrator(db.Model):
+    account_id = db.Column(db.ForeignKey("account.id"), primary_key=True)
+    name = db.Column(db.String(160), nullable=False)
+    scopes = db.Column(db.String(100), nullable=False)
+
+
+class AdministrativeEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    actor_id = db.Column(db.ForeignKey("account.id"), index=True)
+    action = db.Column(db.String(40), nullable=False)
+    subject = db.Column(db.String(120), nullable=False)
+    occurred_at = db.Column(db.DateTime, nullable=False, index=True)
+
+
+class InstitutionalSetting(db.Model):
+    key = db.Column(db.String(32), primary_key=True)
+    value = db.Column(db.String(32), nullable=False)

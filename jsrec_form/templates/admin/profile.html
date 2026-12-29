@@ -1,0 +1,28 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import csrf_field %}
+{% block page_title %}{{ "Confirm identity" if confirm else "Administrator profile" }}{% endblock %}
+{% block workspace %}
+<header class="page-intro"><h1>{{ "Confirm your identity" if confirm else "Administrator profile" }}</h1></header>
+<section class="panel">
+{% if confirm %}
+  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  <p>Confirm your password to make sensitive changes. Confirmation expires after five minutes.</p>
+  <form class="decision-form" method="post">
+    {{ csrf_field(csrf) }}
+    <label>Password<input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
+    <button class="button primary">Confirm identity</button>
+  </form>
+{% else %}
+  <dl class="profile-grid">
+    <div><dt>Name</dt><dd>{{ g.identity.name }}</dd></div>
+    <div><dt>Administrator ID</dt><dd>{{ g.identity.code }}</dd></div>
+    <div><dt>Account status</dt><dd>Active</dd></div>
+    <div><dt>Permissions</dt><dd>{{ g.admin_scopes|sort|join(", ") }}</dd></div>
+  </dl>
+  <div class="actions">
+    <a class="button secondary" href="{{ url_for('workspace.password_settings') }}">Change password</a>
+    <a class="button secondary" href="{{ url_for('admin.confirm') }}">Confirm identity</a>
+  </div>
+{% endif %}
+</section>
+{% endblock %}

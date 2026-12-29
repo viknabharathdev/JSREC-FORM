@@ -1,0 +1,246 @@
+"""Institutional administration, isolated from academic reviewer actions."""
+
+from datetime import datetime, timezone
+from functools import wraps
+
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
+from sqlalchemy import func, select
+from werkzeug.security import check_password_hash
+
+from . import auth
+from .applications import COLLEGE_TIME, display_ist
+from .extensions import begin_write, db
+from .institutional import SETTINGS, parse_setting, policy, record_event
+from .models import (
+    AcademicYear, Account, AccountSession, AdministrativeEvent, Administrator, Application,
+    ClassAdvisorAssignment, ClassFolder, Department, DepartmentHod, Faculty,
+    Fine, InstitutionalSetting, MentorGroup, Semester, Student, StudentRegistration,
+)
+
+
+admin = Blueprint("admin", __name__, url_prefix="/admin")
+SECTIONS = {
+    "departments": ("Departments", "academic"),
+    "years": ("Academic Years", "academic"),
+    "semesters": ("Semesters", "academic"),
+    "classes": ("Classes", "academic"),
+    "students": ("Students", "academic"),
+    "faculty": ("Faculty", "academic"),
+    "hods": ("HOD Management", "academic"),
+    "assignments": ("Assignments", "academic"),
+    "invitations": ("Registration Invitations", "invitations"),
+    "accounts": ("Account Management", "accounts"),
+    "settings": ("System Settings", "settings"),
+    "audit": ("Audit Logs", "audit"),
+}
+
+
+@admin.before_request
+def require_admin():
+    if not auth.enabled():
+        abort(404)
+    identity = auth.authenticated_identity()
+    if identity is None:
+        session.clear()
+        if request.method in {"GET", "HEAD"}:
+            return redirect(url_for("pages.login", role="admin"))
+        abort(401)
+    if identity.workspace != "admin":
+        abort(404)
+    g.identity = identity
+    if request.method == "POST":
+        auth.check_csrf()
+
+
+@admin.context_processor
+def admin_context():
+    return {"csrf": auth.csrf_token(), "display_ist": display_ist}
+
+
+def fresh_confirmation():
+    timestamp = session.get("admin_confirmation", 0)
+    return 0 <= datetime.now(timezone.utc).timestamp() - timestamp < 300
+
+
+def require_scope(scope, fresh=False):
+    if scope not in g.admin_scopes:
+        abort(403)
+    if fresh and not fresh_confirmation():
+        abort(403, "Confirm your password before making sensitive changes.")
+
+
+def protected(scope, fresh=False):
+    def decorate(handler):
+        @wraps(handler)
+        def checked(*args, **kwargs):
+            require_scope(scope, fresh)
+            return handler(*args, **kwargs)
+        return checked
+    return decorate
+
+
+def lock_actor(scope=None):
+    """Recheck the account, privilege, and session before a privileged write."""
+    account = db.session.execute(
+        select(Account, Administrator).join(Administrator, Account.id == Administrator.account_id)
+        .join(AccountSession, Account.id == AccountSession.account_id).where(
+            Account.id == g.auth_account_id, Account.active.is_(True), Account.role == "admin",
+            AccountSession.token_digest == auth.token_digest(), AccountSession.revoked_at.is_(None),
+            AccountSession.expires_at > auth.utc_now(),
+        ).with_for_update()
+    ).first()
+    if account is None or (scope and scope not in account.Administrator.scopes.split(",")):
+        abort(403)
+    return account.Account
+
+
+def dashboard_count(model, *conditions):
+    return db.session.scalar(select(func.count()).select_from(model).where(*conditions))
+
+
+@admin.get("/")
+def dashboard():
+    today = datetime.now(COLLEGE_TIME).date()
+    year = db.session.scalars(select(AcademicYear).where(
+        AcademicYear.starts_on <= today, AcademicYear.ends_on > today
+    ).order_by(AcademicYear.starts_on.desc(), AcademicYear.id)).first()
+    semesters = db.session.scalars(select(Semester).where(
+        Semester.academic_year_id == year.id, Semester.starts_on <= today, Semester.ends_on > today
+    ).order_by(Semester.name)).all() if year else []
+    pending = dict(db.session.execute(select(Application.kind, func.count()).where(
+        Application.status.in_(("pending_mentor", "pending_advisor", "pending_hod"))
+    ).group_by(Application.kind)).all())
+    stats = [
+        ("Students", dashboard_count(Student)),
+        ("Active student accounts", dashboard_count(Account, Account.role == "student", Account.active.is_(True))),
+        ("Faculty profiles", dashboard_count(Faculty)),
+        ("HODs", db.session.scalar(select(func.count(func.distinct(DepartmentHod.faculty_id))))),
+        ("Departments", dashboard_count(Department)),
+        ("Active classes", dashboard_count(ClassFolder, ClassFolder.archived_at.is_(None))),
+        ("Pending registrations", dashboard_count(StudentRegistration,
+            StudentRegistration.invitation_digest.is_not(None), StudentRegistration.consumed_at.is_(None),
+            StudentRegistration.expires_at > auth.utc_now())),
+        ("Pending Leave", pending.get("leave", 0)),
+        ("Pending OD", pending.get("od", 0)),
+        ("Outstanding fines", dashboard_count(Fine, Fine.status.in_(("outstanding", "pending_verification")))),
+        ("Completed approvals", dashboard_count(Application, Application.status == "approved")),
+    ]
+    return render_template("admin/dashboard.html", sections=SECTIONS, stats=stats, year=year, semesters=semesters)
+
+
+@admin.route("/confirm", methods=["GET", "POST"])
+def confirm():
+    error = None
+    if request.method == "POST":
+        retry = auth.rate_limited("admin_confirmation", g.identity.code, "admin")
+        if retry:
+            return render_template("admin/profile.html", confirm=True,
+                                   error="Try again later."), 429, {"Retry-After": str(retry)}
+        begin_write()
+        actor = lock_actor()
+        password = request.form.get("password", "")
+        if len(password) <= 256 and check_password_hash(actor.password_hash, password):
+            auth.clear_failed_attempts("admin_confirmation", g.identity.code)
+            auth.audit("confirmed", "admin", actor.id, auth.network_key())
+            db.session.commit()
+            session["admin_confirmation"] = datetime.now(timezone.utc).timestamp()
+            flash("Identity confirmed for five minutes.", "success")
+            return redirect(url_for("admin.dashboard"), code=303)
+        session.pop("admin_confirmation", None)
+        auth.audit("confirmation_failed", "admin", actor.id, auth.network_key())
+        db.session.commit()
+        error = "The password was incorrect."
+    return render_template("admin/profile.html", confirm=True, error=error), 401 if error else 200
+
+
+@admin.get("/profile")
+def profile():
+    return render_template("admin/profile.html", confirm=False)
+
+
+@admin.post("/accounts/<int:account_id>")
+@protected("accounts", fresh=True)
+def set_account_status(account_id):
+    state = request.form.get("state")
+    if state not in {"active", "inactive"}:
+        abort(400)
+    begin_write()
+    actor = lock_actor("accounts")
+    account = db.first_or_404(select(Account).where(
+        Account.id == account_id, Account.role.in_(("student", "faculty", "hod"))
+    ).with_for_update())
+    active = state == "active"
+    if account.active != active:
+        account.active = active
+        auth.revoke_sessions(account.id)
+        action = "activated" if active else "deactivated"
+        record_event("account_" + action, f"account:{account.id}", actor.id)
+        auth.audit(action, account.role, account.id)
+    db.session.commit()
+    flash(f"Account is {state}.", "success")
+    return redirect(url_for("admin.section", section="accounts"), code=303)
+
+
+@admin.post("/settings")
+@protected("settings", fresh=True)
+def save_setting():
+    key = request.form.get("key")
+    if key not in SETTINGS:
+        abort(400)
+    raw = request.form.get("value", "").strip()
+    try:
+        value = parse_setting(key, raw) if raw else None
+    except ValueError as error:
+        flash(str(error), "danger")
+        return redirect(url_for("admin.section", section="settings"), code=303)
+    begin_write()
+    actor = lock_actor("settings")
+    saved = db.session.get(InstitutionalSetting, key, with_for_update=True)
+    if value is None:
+        if saved:
+            db.session.delete(saved)
+    elif saved is None:
+        db.session.add(InstitutionalSetting(key=key, value=str(value)))
+    else:
+        saved.value = str(value)
+    record_event("setting_updated", key, actor.id)
+    db.session.commit()
+    flash("System setting saved.", "success")
+    return redirect(url_for("admin.section", section="settings"), code=303)
+
+
+CATALOG = {
+    "departments": (Department, ("code", "name"), ("Code", "Department")),
+    "years": (AcademicYear, ("name", "starts_on", "ends_on"), ("Academic year", "Starts", "Ends")),
+    "semesters": (Semester, ("name", "starts_on", "ends_on"), ("Semester", "Starts", "Ends")),
+    "classes": (ClassFolder, ("name", "archived_at"), ("Class", "Archived")),
+    "students": (Student, ("registration_number", "name"), ("Register number", "Student")),
+    "faculty": (Faculty, ("staff_code", "name"), ("Staff code", "Faculty")),
+    "hods": (DepartmentHod, ("department_id", "faculty_id"), ("Department ID", "Faculty ID")),
+    "assignments": (ClassAdvisorAssignment, ("class_folder_id", "advisor_id", "starts_on", "ends_on"),
+                    ("Class ID", "Advisor ID", "Starts", "Ends")),
+    "invitations": (StudentRegistration, ("student_id", "expires_at", "consumed_at"),
+                    ("Student ID", "Expires (UTC)", "Redeemed (UTC)")),
+}
+
+
+@admin.get("/<section>")
+def section(section):
+    item = SECTIONS.get(section)
+    if not item:
+        abort(404)
+    title, scope = item
+    require_scope(scope)
+    context = dict(section=section, title=title, fresh=fresh_confirmation())
+    if section == "settings":
+        context["settings"] = [(key, label, policy(key)) for key, label in SETTINGS.items()]
+    elif section == "accounts":
+        context["accounts"] = db.paginate(select(Account).order_by(Account.identifier), per_page=30, max_per_page=30)
+    elif section == "audit":
+        context["events"] = db.paginate(select(AdministrativeEvent).order_by(
+            AdministrativeEvent.id.desc()), per_page=30, max_per_page=30)
+    else:
+        model, fields, labels = CATALOG[section]
+        page = db.paginate(select(model).order_by(*model.__table__.primary_key.columns), per_page=30, max_per_page=30)
+        context.update(fields=fields, labels=labels, page=page)
+    return render_template("admin/section.html", **context)

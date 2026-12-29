@@ -24,7 +24,7 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 
 - Keep demo identity and seed mechanisms test-only. Bind institutional accounts to verified profiles. Student self-service registration requires a single-use invitation issued by an authorized operator for a verified roster contact. Signup cannot change enrollments or reviewer assignments. Provision faculty and HODs through the institutional CLI. Resolve identities, grants, and ownership server-side.
 
-- Account types are Student, Faculty, and HOD. Faculty may serve as mentor, class advisor, or both.
+- Account types are Student, Faculty, HOD, and Administrator. Provision administrators only through the operator CLI and scope their permissions. Require fresh password confirmation for sensitive administrative actions. Administrator accounts cannot enter reviewer or student workspaces. Faculty may serve as mentor, class advisor, or both.
 - Enforce Student → Mentor → Class Advisor → HOD in sequence. Mentor approval sends the request to the advisor. Advisor approval sends it to the HOD, who makes the final decision. Require a reason for every rejection, preserve the entire decision history, and prevent skipped stages or duplicate actions.
 - Class and mentee group sizes vary without fixed counts, mandatory sizes, or hardcoded capacity limits. HODs see records within their assigned department.
 

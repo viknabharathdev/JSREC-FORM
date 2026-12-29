@@ -8,6 +8,7 @@ from werkzeug.security import generate_password_hash
 
 from .auth import audit, enabled, normalize_identifier, revoke_sessions, validate_password
 from .extensions import begin_write, db
+from .institutional import record_event
 from .models import Account, Department, DepartmentHod, Faculty, Student
 
 
@@ -101,6 +102,7 @@ def set_active(identifier, state):
         account.active = active
         revoke_sessions(account.id)
         audit("activated" if active else "deactivated", account.role, account.id)
+        record_event("account_activated" if active else "account_deactivated", f"account:{account.id}")
     db.session.commit()
     click.echo(f"Account is {state}.")
 
@@ -129,3 +131,32 @@ def invite_student(identifier):
     token = issue_invitation(identifier_or_error(identifier))
     click.echo("Deliver privately to the verified roster contact. Expires in 24 hours.")
     click.echo(token)
+
+
+@accounts.command("create-admin")
+@click.argument("identifier")
+@click.argument("name")
+@click.option("--scope", type=click.Choice(["academic", "accounts", "invitations", "settings", "audit"]), multiple=True)
+def create_admin(identifier, name, scope):
+    """Provision an inactive administrator from the operator console."""
+    from .institutional import SCOPES
+    from .models import Administrator
+
+    code = identifier_or_error(identifier)
+    name = " ".join(name.split())
+    if not name or len(name) > 160 or not name.isprintable():
+        raise click.ClickException("Enter a printable administrator name of up to 160 characters.")
+    password_hash = prompted_hash()
+    begin_write()
+    account = Account(identifier=code, role="admin", password_hash=password_hash, active=False)
+    db.session.add(account)
+    try:
+        db.session.flush()
+        db.session.add(Administrator(account_id=account.id, name=name, scopes=",".join(sorted(set(scope or SCOPES)))))
+        audit("provisioned", "admin", account.id)
+        record_event("admin_provisioned", f"account:{account.id}")
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        raise click.ClickException("An account already exists for that identifier.") from None
+    click.echo("Administrator created. Activate it after verifying the operator's authorization.")

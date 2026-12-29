@@ -1,0 +1,11 @@
+{% macro admin_links() %}
+<nav class="student-links" aria-label="Administration navigation">
+  <a href="{{ url_for('admin.dashboard') }}"{% if request.endpoint == 'admin.dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
+  {% for key, (label, scope) in admin_sections.items() %}
+  {% if scope in g.admin_scopes %}
+  <a href="{{ url_for('admin.section', section=key) }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endif %}
+  {% endfor %}
+  <a href="{{ url_for('admin.profile') }}"{% if request.endpoint == 'admin.profile' %} aria-current="page"{% endif %}>Profile</a>
+</nav>
+{% endmacro %}

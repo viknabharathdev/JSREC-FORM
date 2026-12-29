@@ -14,7 +14,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .extensions import begin_write, db
-from .models import Account, AccountSession, AuthEvent, AuthThrottle, Department, DepartmentHod, Faculty, Student
+from .models import Account, AccountSession, Administrator, AuthEvent, AuthThrottle, Department, DepartmentHod, Faculty, Student
 
 
 @dataclass(frozen=True)
@@ -198,11 +198,12 @@ def authenticated_identity():
         Student.name.label("student_name"), Student.registration_number,
         Faculty.name.label("faculty_name"), Faculty.staff_code, Department.code.label("department"),
         DepartmentHod.faculty_id.label("current_hod_id"), Account.faculty_id,
+        Administrator.name.label("admin_name"), Administrator.scopes.label("admin_scopes"),
     ).select_from(AccountSession).join(Account).outerjoin(Student, Account.student_id == Student.id).outerjoin(
         Faculty, Account.faculty_id == Faculty.id
     ).outerjoin(Department, Account.department_id == Department.id).outerjoin(
         DepartmentHod, Account.department_id == DepartmentHod.department_id
-    ).where(
+    ).outerjoin(Administrator, Account.id == Administrator.account_id).where(
         AccountSession.token_digest == digest, AccountSession.revoked_at.is_(None),
         AccountSession.expires_at > utc_now(), Account.active.is_(True),
     )
@@ -213,7 +214,11 @@ def authenticated_identity():
         return None
     if record.role == "student" and normalize_identifier(record.registration_number) != record.identifier:
         return None
-    if record.role != "student" and normalize_identifier(record.staff_code) != record.identifier:
+    if record.role == "admin" and record.admin_name:
+        g.auth_account_id = record.id
+        g.admin_scopes = frozenset(record.admin_scopes.split(","))
+        return Identity(record.admin_name, "admin", record.identifier)
+    if record.role != "student" and (not record.staff_code or normalize_identifier(record.staff_code) != record.identifier):
         return None
     g.auth_account_id = record.id
     if record.role == "student":

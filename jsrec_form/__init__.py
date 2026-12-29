@@ -8,6 +8,8 @@ from werkzeug.security import generate_password_hash
 
 from . import models  # noqa: F401  (register model metadata for Flask-Migrate)
 from .account_cli import accounts
+from .admin import SECTIONS, admin
+from .institutional import policy
 from .academic_cli import academic
 from .config import load_config
 from .demo import init_demo
@@ -43,6 +45,8 @@ def create_app():
     migrate.init_app(app, db)
     app.register_blueprint(pages)
     app.register_blueprint(workspace)
+    app.register_blueprint(admin)
+    app.jinja_env.globals.update(policy=policy, admin_sections=SECTIONS)
     if app.config["DEMO_ENABLED"]:
         app.cli.add_command(init_demo)
     app.cli.add_command(accounts)
@@ -50,7 +54,7 @@ def create_app():
 
     @app.after_request
     def secure_response(response):
-        if request.blueprint == "workspace" or request.endpoint in {"pages.login", "pages.signup"}:
+        if request.blueprint in {"workspace", "admin"} or request.endpoint in {"pages.login", "pages.signup"}:
             response.headers["Cache-Control"] = "private, no-store"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         if response.mimetype == "text/html":

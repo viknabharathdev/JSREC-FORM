@@ -1,0 +1,19 @@
+{% extends "workspace/layout.html" %}
+{% block page_title %}Institutional administration{% endblock %}
+{% block crumbs %}<span aria-current="page">Dashboard</span>{% endblock %}
+{% block workspace %}
+<section class="student-welcome"><div><h1>Institutional administration</h1><p>{{ g.identity.name }}</p></div></section>
+<section class="panel" data-live="academic-period">
+  <h2>Current academic period</h2>
+  <p>{{ year.name if year else "No active academic year." }}</p>
+  <p>{{ semesters|map(attribute="name")|join(", ") if semesters else "No active semester." }}</p>
+</section>
+<section class="student-overview" data-live="institutional-overview">
+  <h2>Institutional overview</h2>
+  <dl class="student-stats staff-stats">
+  {% for label, value in stats %}
+    <div class="stat-tile"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+  {% endfor %}
+  </dl>
+</section>
+{% endblock %}

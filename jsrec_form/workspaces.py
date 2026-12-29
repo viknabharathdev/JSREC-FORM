@@ -13,6 +13,7 @@ from .approvals import (
 )
 from .extensions import begin_write, db
 from .fines import FineConflict, FineError, assign_fine, record_payment, stage_fine, unresolved_fine, verify_payment
+from .institutional import policy
 from .models import (
     AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department,
     DepartmentHod, Faculty, Fine, HodAssignmentResolution,
@@ -51,9 +52,14 @@ def load_identity():
         if request.method in ("GET", "HEAD"):
             return redirect(url_for("pages.home"))
         abort(401)
+    if identity.workspace == "admin" and request.endpoint not in {
+        "workspace.index", "workspace.logout", "workspace.password_settings"
+    }:
+        abort(404)
     g.identity = identity
     if request.method == "POST":
         auth.check_csrf()
+    policy("SEMESTER_ALLOWANCE")
 
 
 @workspace.context_processor
@@ -97,7 +103,7 @@ def password_settings():
 
 @workspace.get("/")
 def index():
-    return redirect(url_for(f"workspace.{g.identity.workspace}"))
+    return redirect(url_for("admin.dashboard" if g.identity.workspace == "admin" else f"workspace.{g.identity.workspace}"))
 
 
 def require(role):
@@ -217,7 +223,7 @@ def student_context():
 def render_student(error=None, dialog=None, page="dashboard"):
     context = student_context()
     sheet = context["sheet"]
-    allowance = current_app.config["SEMESTER_ALLOWANCE"]
+    allowance = policy("SEMESTER_ALLOWANCE")
     history = sorted(
         (app for record in context["records"] for term in record.semester_sheets for app in term.applications),
         key=lambda app: (app.submitted_at, app.id), reverse=True,
@@ -279,7 +285,7 @@ def submit_application(kind):
         return render_student("A mentor and class advisor must be assigned before you can submit.", page="apply")
     try:
         submit(request.form, sheet, kind, enrollment, mentor, advisor,
-               current_app.config["SEMESTER_ALLOWANCE"], current_app.config["SEMESTER_TYPE_ALLOWANCES"])
+               policy("SEMESTER_ALLOWANCE"), current_app.config["SEMESTER_TYPE_ALLOWANCES"])
         db.session.commit()
     except SubmissionError as error:
         db.session.rollback()
@@ -942,7 +948,7 @@ def create_fine(stage, application_id):
         abort(409, description=blocker)
     try:
         assign_fine(application, stage, reviewer, request.form.get("amount", ""),
-                    request.form.get("reason", ""), current_app.config["FINE_MAX_AMOUNT"])
+                    request.form.get("reason", ""), policy("FINE_MAX_AMOUNT"))
         db.session.commit()
     except (FineConflict, IntegrityError):
         db.session.rollback()

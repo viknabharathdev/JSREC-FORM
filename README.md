@@ -99,6 +99,12 @@ Class folder and mentor group creation and new assignments use the current acade
 
 Approvals stay with the reviewers recorded for the application. CP-004 applications keep their saved mentor and advisor. Migration 0004 recovers their class when enrollment history identifies it unambiguously. If an application reaches HOD review without a saved HOD, the currently configured HOD for the saved class's department must confirm the assignment in **Resolve unassigned reviews** and enter a reason. Applications without a known class or a configured HOD remain blocked. Migration 0009 preserves the assignment and reason in append-only history and blocks downgrade once a resolution exists. Decision times are stored in UTC and shown in IST. Migration 0004 requires permission to create database triggers, and downgrade is blocked after any approval decision is recorded.
 
+## Administrator portal
+
+Run `flask --app jsrec_form accounts create-admin ADMIN_ID "Administrator name"` from the authorized operator console. Enter a new password when prompted, then run `flask --app jsrec_form accounts set-active ADMIN_ID active`. Omit `--scope` for a full institutional administrator, or repeat `--scope` to grant only the necessary permissions from `academic`, `accounts`, `invitations`, `settings` and `audit`. Use **Authorized Admin Login** at `/admin/login`. Initial provisioning and changes to administrator access stay with the operator console.
+
+The Admin Portal shows institutional totals and current academic periods. Re-enter the administrator password to change student or staff account status or save system settings. Deactivation revokes existing sessions. A cleared system setting restores its environment default. Type-specific allowances configured in the environment remain in effect. Migration 0013 adds administrative accounts, append-only audit records and policy overrides, with downgrade blocked once those records exist.
+
 ## Manual fines and payment verification
 
 The assigned mentor and class advisor can each record one fine during their own review stage. The optional `JSREC_FINE_MAX_AMOUNT` sets a positive INR ceiling with two decimal places. Its default is the storage limit.
@@ -162,3 +168,4 @@ Pillow 13.0.0 remains the latest compatible release at this checkpoint. Its open
 | CP-012 | Institutional registration, academic setup, and live MySQL workspaces | Implemented |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.
+| CP-013 | Institutional admin portal and scoped administrative access | Implemented |

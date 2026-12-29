@@ -7,7 +7,7 @@ from .models import AcademicYear, Department, Section, YearLevel
 
 
 pages = Blueprint("pages", __name__)
-PORTALS = {"student": "Student", "faculty": "Faculty", "hod": "HOD"}
+PORTALS = {"student": "Student", "faculty": "Faculty", "hod": "HOD", "admin": "Admin"}
 
 
 @pages.get("/")
@@ -18,8 +18,9 @@ def home():
 @pages.route("/student/login", methods=["GET", "POST"], defaults={"role": "student"})
 @pages.route("/faculty/login", methods=["GET", "POST"], defaults={"role": "faculty"})
 @pages.route("/hod/login", methods=["GET", "POST"], defaults={"role": "hod"})
+@pages.route("/admin/login", methods=["GET", "POST"], defaults={"role": "admin"})
 def login(role):
-    demo_mode = demo.enabled()
+    demo_mode = role != "admin" and demo.enabled()
     if not demo_mode and not auth.enabled():
         if request.method == "POST":
             abort(404)
@@ -37,7 +38,7 @@ def login(role):
         else:
             signed_in, retry = auth.authenticate(role, entered, password)
         if signed_in:
-            return redirect(url_for(f"workspace.{role}"), code=303)
+            return redirect(url_for("admin.dashboard" if role == "admin" else f"workspace.{role}"), code=303)
         error = ("Sign-in temporarily unavailable. Try again later." if retry
                  else "Enter the correct sign-in identifier and password.")
     response = make_response(render_template("login.html", role=role, label=PORTALS[role], available=True,
