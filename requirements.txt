@@ -9,3 +9,4 @@ regex>=2025.11
 Pillow>=13,<14
 pytest>=8,<10
 tzdata>=2025.2
+waitress>=3.0.2,<4

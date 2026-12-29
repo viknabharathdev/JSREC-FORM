@@ -30,7 +30,15 @@ The default test suite uses SQLite with foreign keys enabled. To run the same su
 
 ## Windows PowerShell with MySQL
 
-Create a clean MySQL 8.4 database and an authorized MySQL user with access to it. Keep existing databases and signature backups intact. Run these commands from the JSREC-FORM checkout for a local, loopback-only review.
+For a fresh local MySQL 8.4 installation, open the MySQL client with `mysql --user=root --password`. Create a dedicated database and local application account. Store the generated MySQL password privately.
+
+```sql
+CREATE DATABASE jsrec_form CHARACTER SET utf8mb4;
+CREATE USER 'jsrec_form'@'127.0.0.1' IDENTIFIED BY RANDOM PASSWORD;
+GRANT ALL PRIVILEGES ON jsrec_form.* TO 'jsrec_form'@'127.0.0.1';
+```
+
+Run these commands from the JSREC-FORM checkout for a loopback-only review. Use an authorized database identity with migration privileges.
 
 ```powershell
 git switch development/jsrec-form-v1
@@ -48,10 +56,16 @@ Remove-Variable mysqlPassword
 $env:SECRET_KEY = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
 .\.venv\Scripts\python.exe -m flask --app jsrec_form db upgrade
 .\.venv\Scripts\python.exe -m flask --app jsrec_form db check
+$adminId = Read-Host "Initial administrator identifier"
+$adminName = Read-Host "Administrator display name"
+.\.venv\Scripts\python.exe -m flask --app jsrec_form accounts create-admin $adminId $adminName
+.\.venv\Scripts\python.exe -m flask --app jsrec_form accounts set-active $adminId active
 .\.venv\Scripts\python.exe -m flask --app jsrec_form run --host 127.0.0.1
 ```
 
 Open `http://127.0.0.1:5000/`. Use `py -3.11` if needed. The bundled `tzdata` supplies `Asia/Kolkata`. For consistent sessions across restarts, retain the same secret in an untracked `.env` or supply it through the institutional secret store. The default website runs with MySQL, and synthetic demo tooling is confined to the opt-in test environment.
+
+Sign in through **Authorized Admin Login**. Create the departments, year, semester, year levels, sections and classes. Configure faculty, class advisors, mentor groups and department HODs. Import and confirm the verified roster, then privately deliver single-use student invitations. Use an isolated database and synthetic identities for demonstration.
 
 ## Academic setup and roster import
 
@@ -145,9 +159,9 @@ Each class folder represents one academic year, department, year level, and sect
 
 A student has one profile and one shared academic-year record per year. Class enrollments, mentor assignments, and semester sheets reference that record. The database allows one open class enrollment and one open mentor assignment per student per academic year, one open advisor assignment per class, and one sheet per student per semester. A sheet starts with PDF download disabled.
 
-Assignment dates use an inclusive start and an exclusive end. A null end represents an open assignment. Same-day mentor removals preserve a zero-day history entry and allow immediate reassignment. Revision 0001 cannot represent that history, so the downgrade stops if such records exist. To transfer a student or replace an advisor, set the old assignment's end, flush it, then insert the replacement in the same transaction. Later workflows must validate that effective dates are within the academic year and that any backdated periods do not overlap.
+Assignment dates use the college calendar in `Asia/Kolkata`, with an inclusive start and an exclusive end. A null end represents an open assignment. Same-day mentor removals preserve a zero-day history entry and allow immediate reassignment. Revision 0001 cannot represent that history, so the downgrade stops if such records exist. To transfer a student or replace an advisor, set the old assignment's end, flush it, then insert the replacement in the same transaction. Later workflows must validate that effective dates are within the academic year and that any backdated periods do not overlap.
 
-Revisions 0001 and 0003 block downgrades that would delete academic records or applications. Revisions 0002, 0004–0007, and 0009–0011 also stop when dropping their data would lose assignment history, decisions, fines, signature versions, semester numbers, or audit records. Use a tested backup and forward migration to recover a populated database.
+Revisions 0001 and 0003 block downgrades that would delete academic records or applications. Revisions 0002, 0004–0007, and 0009–0011 also stop when dropping their data would lose assignment history, decisions, fines, signature versions, semester numbers, or audit records. Revision 0016 blocks downgrades when notification history exists. Revision 0017 adds an audit index. Use a tested backup and forward migration to recover a populated database.
 
 ## Dashboard refresh and dependency review
 
@@ -220,6 +234,41 @@ PY
 
 Review access changes made since the snapshot before authorizing any recovery cutover. Use a fresh signing secret and invalidate restored sessions, unused recovery codes, and pending invitations before returning a recovered instance to service. Preserve the original database and backup until the restore is accepted.
 
+## Production configuration
+
+- Supply `JSREC_ENV=production`, a stable private `SECRET_KEY` of at least 32 characters, and `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, and `MYSQL_PASSWORD` through the service environment. When using the Flask CLI for local operations, the CLI can also read an untracked `.env`. Keep credentials in the institutional secret store.
+- Use MySQL 8.4 with utf8mb4. When MySQL runs on another host, use an account requiring TLS and set `MYSQL_SSL_CA` to its trusted CA file. The app verifies the MySQL hostname. Use a separate restricted application account with `SELECT`, `INSERT`, `UPDATE`, and `DELETE` privileges on the application database. Use an authorized migration account for DDL and triggers.
+- Set `JSREC_SIGNATURE_DIRECTORY` to an absolute directory on persistent storage writable only by the service account and authorized operators. Keep the directory outside the public web root. Protect SQL and signature backups and verify restores before relying on them.
+- Run `python -m flask --app jsrec_form db upgrade` and `python -m flask --app jsrec_form db check` with migration credentials. Provision the first administrator from the operator CLI. Confirm institutional policies, identities, reviewer assignments, and access permissions before opening the portals.
+- Terminate HTTPS on a controlled reverse proxy. Pass one clean `X-Forwarded-For` and `X-Forwarded-Proto` value from that proxy and keep the app port on loopback. Production sessions use Secure, HttpOnly, SameSite=Lax cookies. The session lifetime defaults to 480 minutes and can be set with `JSREC_AUTH_SESSION_MINUTES`.
+
+For a single reverse proxy on the same host, use the following Waitress command with `JSREC_TRUSTED_PROXY_HOPS=0` so Waitress handles proxy headers. Set the proxy’s request body limit to 2 MiB. On Windows use `.\.venv\Scripts\waitress-serve.exe` from the configured environment.
+
+```sh
+waitress-serve --listen=127.0.0.1:8080 --trusted-proxy=127.0.0.1 --trusted-proxy-count=1 --trusted-proxy-headers="x-forwarded-for x-forwarded-proto" --max-request-body-size=2097152 --call jsrec_form:create_app
+```
+
+## Integration performance
+
+The CP-018 benchmark used synthetic MySQL 8.4 data on a shared Linux development machine. It assigned 100 students per class and group and added one pending application per ten students. The Flask test client measured request handling and database time. Each figure is a median after a warm-up, using five requests per route and three trials per CSV review. Other verification jobs shared the machine.
+
+| Operation | 100 students | 1,000 students | 5,000 students |
+| --- | ---: | ---: | ---: |
+| Admin dashboard | 120 ms | 187 ms | 239 ms |
+| Admin roster, page 2 | 135 ms | 225 ms | 235 ms |
+| Faculty dashboard | 104 ms | 530 ms | 581 ms |
+| HOD dashboard | 96 ms | 691 ms | 178 ms |
+| Faculty semester record directory | 181 ms | 42 ms | 253 ms |
+| HOD student directory | 114 ms | 179 ms | 118 ms |
+| Notification count refresh | 35 ms | 8 ms | 6 ms |
+| Two-page semester PDF preview | 219 ms | 444 ms | 435 ms |
+| Four dashboard requests issued together | 684 ms | 1.88 s | 1.43 s |
+| Review a CSV with 100 new students | 26.90 s | 24.31 s | 22.39 s |
+
+Staff directories load 30 students at a time. At 5,000 students, the HOD directory went from 5,010 SQL statements to 10 and the faculty dashboard went from 118 to 15. The faculty directory used five statements per page at every tested size. MySQL selected the class enrollment and notification inbox indexes for the corresponding lookups. The CSV review exercised row-level validation and rolled back the staged writes. The browser separately confirmed a 33-student import.
+
+CP-018 verification covered 109 SQLite tests, the 108-test MySQL 8.4.13 suite, and two focused MySQL checks after the IST date change. Ten Python 3.11 compatibility checks passed. Windows x64 wheels resolved for Python 3.11 and 3.12. The browser exercised all four portals over HTTPS at 1920 × 1080, 1440 × 900, 768 × 1024, and 390 × 844. The isolated MySQL restore verified the signed semester PDF, seven private signature files, schema revision 0017, and saved triggers.
+
 ## Checkpoint status
 
 | Checkpoint | Scope | Status |
@@ -244,5 +293,6 @@ Review access changes made since the snapshot before authorizing any recovery cu
 | CP-015 | Verified signup, invitation management, and assisted account recovery | Implemented |
 | CP-016 | Four-portal frontend refinement, live updates, and private notifications | Implemented |
 | CP-017 | Searchable audit, security regression checks, and backup recovery | Implemented |
+| CP-018 | Final institutional integration, performance verification, and production configuration | Implemented |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

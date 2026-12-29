@@ -1,4 +1,4 @@
-from datetime import date, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from io import BytesIO
 from secrets import token_urlsafe
 
@@ -196,6 +196,64 @@ def test_production_requires_a_secret(monkeypatch):
     monkeypatch.delenv("SECRET_KEY", raising=False)
     with pytest.raises(ValueError, match="Production requires"):
         load_config()
+
+
+def test_staff_directories_paginate_and_preserve_workspace_scope(institution):
+    app, passwords = institution
+    with app.app_context():
+        folder = db.session.scalar(select(ClassFolder))
+        second = ClassFolder(name="Other class", academic_year_id=folder.academic_year_id,
+                             department_id=folder.department_id, year_level_id=folder.year_level_id,
+                             section=Section(name="B"))
+        group = db.session.scalar(select(MentorGroup))
+        db.session.add(second)
+        db.session.flush()
+        for index in range(36):
+            record = StudentAcademicYear(academic_year_id=folder.academic_year_id,
+                student=Student(registration_number=f"LAB-{index:02}", name=f"Lab student {index:02}"))
+            db.session.add(ClassEnrollment(student_year=record,
+                class_folder_id=folder.id if index < 34 else second.id, starts_on=folder.academic_year.starts_on))
+            if index in (0, 34):
+                db.session.add(MentorAssignment(student_year=record, mentor_group_id=group.id,
+                                                 starts_on=folder.academic_year.starts_on))
+        db.session.commit()
+    for role, code, directory in (
+        ("faculty", "STAFF-901", "/workspace/faculty/records"),
+        ("hod", "STAFF-902", "/workspace/hod/students"),
+    ):
+        client = app.test_client()
+        unlock(app, code)
+        assert sign_in(client, role, code, passwords[code]).status_code == 303
+        first = client.get(directory, query_string={"q": "Lab student"})
+        assert first.data.count(b"Open semester record") == 30
+        assert first.data.count(b"Lab student 00") == 1 and b"Lab student 30" not in first.data
+        assert b"page_num=2" in first.data
+        second = client.get(directory, query_string={"q": "Lab student", "page_num": 2})
+        assert b"Lab student 30" in second.data and b"Lab student 34" in second.data
+        assert (b"Lab student 35" in second.data) == (role == "hod")
+        assert b"Lab student 00" not in second.data
+
+
+def test_advisor_workspace_opens_on_the_effective_ist_date(institution, monkeypatch):
+    app, passwords = institution
+    setup_day = datetime.now(COLLEGE_TIME).date()
+    with app.app_context():
+        assignment = db.session.scalar(select(ClassAdvisorAssignment))
+        assignment.starts_on = setup_day + timedelta(days=1)
+        folder_url = f"/workspace/classes/{assignment.class_folder_id}"
+        db.session.commit()
+    staff = app.test_client()
+    unlock(app, "STAFF-901")
+    assert sign_in(staff, "faculty", "STAFF-901", passwords["STAFF-901"]).status_code == 303
+    assert staff.get(folder_url).status_code == 404
+
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.combine(setup_day, time(hour=19), tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr("jsrec_form.applications.datetime", FixedClock)
+    assert staff.get(folder_url).status_code == 200
 
 
 def test_production_fines_through_signed_download_and_revocation(institution):

@@ -49,6 +49,9 @@ def load_config():
     if testing:
         database_url = "sqlite:///:memory:"
     else:
+        mysql_options = {"charset": "utf8mb4"}
+        if ssl_ca := os.getenv("MYSQL_SSL_CA"):
+            mysql_options.update(ssl_ca=ssl_ca, ssl_check_hostname="true")
         database_url = URL.create(
             "mysql+pymysql",
             username=os.getenv("MYSQL_USER", "jsrec_form"),
@@ -56,9 +59,10 @@ def load_config():
             host=os.getenv("MYSQL_HOST", "127.0.0.1"),
             port=int(os.getenv("MYSQL_PORT", "3306")),
             database=os.getenv("MYSQL_DATABASE", "jsrec_form"),
-            query={"charset": "utf8mb4"},
+            query=mysql_options,
         )
 
+    signature_directory = os.getenv("JSREC_SIGNATURE_DIRECTORY")
     return {
         "TESTING": testing,
         "POLL_SECONDS": poll_interval,
@@ -74,4 +78,5 @@ def load_config():
         "TRUSTED_PROXY_HOPS": trusted_hops,
         "SQLALCHEMY_DATABASE_URI": database_url,
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,
+        **({"SIGNATURE_DIRECTORY": signature_directory} if signature_directory else {}),
     }

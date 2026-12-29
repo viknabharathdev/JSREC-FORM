@@ -1,6 +1,6 @@
 {% extends "workspace/layout.html" %}
 {% from "workspace/components.html" import contact_form with context %}
-{% from "workspace/components.html" import field_options, csrf_field, folder_card %}
+{% from "workspace/components.html" import field_options, csrf_field, folder_card, directory_pagination %}
 {% set titles = {'dashboard':'Department dashboard','classes':'Class folders','students':'Student directory',
   'faculty':'Faculty assignments','unassigned':'Unassigned HOD reviews','profile':'HOD profile'} %}
 {% block page_title %}{{ titles[page] }}{% endblock %}
@@ -57,6 +57,7 @@
           <span>{{ folder.name }} · {{ record.academic_year.name }}</span>
           <a href="{{ url_for('workspace.class_student', folder_id=folder.id, student_id=record.student_id) }}">Open semester record</a>
         </div>{% else %}<p class="empty">No students match these filters.</p>{% endfor %}
+        {{ directory_pagination(directory_page, has_next) }}
       {% endif %}
     </section>
   {% elif page == 'faculty' %}

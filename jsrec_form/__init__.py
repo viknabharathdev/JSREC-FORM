@@ -1,4 +1,5 @@
 from datetime import timedelta
+from pathlib import Path
 from secrets import token_urlsafe
 
 from flask import Flask, render_template, request
@@ -29,6 +30,15 @@ def create_app():
     app = Flask(__name__)
     app.config.update(load_config())
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
+    if location := app.config.get("SIGNATURE_DIRECTORY"):
+        private_directory = Path(location).expanduser()
+        if not private_directory.is_absolute():
+            raise ValueError("JSREC_SIGNATURE_DIRECTORY must be an absolute private directory.")
+        private_directory = private_directory.resolve()
+        static_directory = Path(app.static_folder).resolve()
+        if private_directory.is_relative_to(static_directory) or static_directory.is_relative_to(private_directory):
+            raise ValueError("The signature directory must be separate from public static files.")
+        app.config["SIGNATURE_DIRECTORY"] = private_directory
 
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     if app.config["DEMO_ENABLED"]:

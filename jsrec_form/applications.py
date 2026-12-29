@@ -13,6 +13,10 @@ from .models import Application, DepartmentHod, Semester, SemesterSheet
 COLLEGE_TIME = ZoneInfo("Asia/Kolkata")
 
 
+def college_today():
+    return datetime.now(COLLEGE_TIME).date()
+
+
 def display_ist(timestamp, seconds=False):
     local = timestamp.replace(tzinfo=timezone.utc).astimezone(COLLEGE_TIME)
     return local.strftime("%d %b %Y, %H:%M:%S IST" if seconds else "%d %b %Y, %H:%M IST")

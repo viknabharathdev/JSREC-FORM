@@ -1,6 +1,6 @@
 {% extends "workspace/layout.html" %}
 {% from "workspace/components.html" import contact_form with context %}
-{% from "workspace/components.html" import field_options, csrf_field, folder_card %}
+{% from "workspace/components.html" import field_options, csrf_field, folder_card, directory_pagination %}
 {% set roles, stages = faculty_navigation() %}
 {% set titles = {'dashboard':'Faculty dashboard','classes':'Class folders','mentees':'Mentee groups','records':'Semester records','profile':'Faculty profile'} %}
 {% block page_title %}{{ titles[page] }}{% endblock %}
@@ -110,6 +110,7 @@
         <a href="{{ url_for('workspace.class_student', folder_id=folder.id, student_id=record.student_id) if folder else url_for('workspace.group_student', group_id=group.id, student_id=record.student_id) }}">Open semester record</a>
       </div>
     {% else %}<p class="empty">No assigned students match this search.</p>{% endfor %}
+    {{ directory_pagination(directory_page, has_next) }}
   </section>
 {% elif page == 'profile' %}
   <section class="panel"><h2>Faculty details</h2><dl class="profile-grid">

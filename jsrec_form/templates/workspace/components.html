@@ -9,6 +9,15 @@
 
 {% macro csrf_field(token) %}<input type="hidden" name="csrf" value="{{ token }}">{% endmacro %}
 
+{% macro directory_pagination(number, has_next) %}
+  {% if number > 1 or has_next %}
+  <nav class="actions" aria-label="Student directory pages">
+    {% if number > 1 %}<a class="button secondary" href="{{ url_for(request.endpoint, **dict(request.args, page=request.view_args.page, page_num=number - 1)) }}">Previous page</a>{% endif %}
+    {% if has_next %}<a class="button secondary" href="{{ url_for(request.endpoint, **dict(request.args, page=request.view_args.page, page_num=number + 1)) }}">Next page</a>{% endif %}
+  </nav>
+  {% endif %}
+{% endmacro %}
+
 {% macro application_rows(applications, link_applications=false, sheet_id=none) %}
     {% for kind, label in [('leave', 'Leave Details'), ('od', 'On-Duty Details')] %}
     {% set rows = ordered_applications(applications)|selectattr('kind', 'equalto', kind)|list %}

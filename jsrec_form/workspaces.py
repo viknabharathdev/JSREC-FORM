@@ -1,13 +1,14 @@
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from decimal import Decimal
 import re
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, session, url_for
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, null, or_, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from . import auth, demo, notifications
-from .applications import COLLEGE_TIME, SubmissionError, add_enrollment_sheets, current_sheet, display_ist, submit
+from .applications import SubmissionError, add_enrollment_sheets, college_today, current_sheet, display_ist, submit
 from .approvals import (
     STAGE_LABELS, DecisionConflict, InvalidDecision, can_view_review, pending_reviews,
     record_decision, review_block, review_scope,
@@ -203,15 +204,17 @@ def require(role):
 
 def faculty_member():
     require("faculty")
-    return db.first_or_404(select(Faculty).where(Faculty.staff_code == g.identity.code))
+    if "faculty_member" not in g:
+        g.faculty_member = db.first_or_404(select(Faculty).where(Faculty.staff_code == g.identity.code))
+    return g.faculty_member
 
 
 def active(model, today=None):
-    return (model.ends_on.is_(None), model.starts_on <= (today or date.today()))
+    return (model.ends_on.is_(None), model.starts_on <= (today or college_today()))
 
 
 def current_year(year):
-    today = date.today()
+    today = college_today()
     return year.starts_on <= today < year.ends_on and year.id != policy("PAUSED_YEAR")
 
 
@@ -281,13 +284,13 @@ def enrollment_count(query):
 
 
 def today_enrollment(record, today=None):
-    today = today or date.today()
+    today = today or college_today()
     return next((e for e in record.enrollments if e.ends_on is None and e.starts_on <= today), None)
 
 
 def student_context():
     profile = db.first_or_404(select(Student).where(Student.registration_number == g.identity.code))
-    today = datetime.now(COLLEGE_TIME).date()
+    today = college_today()
     records = sorted(profile.academic_year_records, key=lambda r: r.academic_year.starts_on, reverse=True)
     record = next((
         r for r in records if r.academic_year.starts_on <= today < r.academic_year.ends_on
@@ -406,7 +409,34 @@ def dashboard_folders():
     term = request.args.get("q", "").strip()[:160]
     if term:
         query = query.where(ClassFolder.name.icontains(term, autoescape=True))
-    return db.session.scalars(query.order_by(ClassFolder.name)).all()
+    return db.session.scalars(query.options(
+        joinedload(ClassFolder.academic_year), joinedload(ClassFolder.department),
+        joinedload(ClassFolder.year_level), joinedload(ClassFolder.section),
+    ).order_by(ClassFolder.name, ClassFolder.id)).all()
+
+
+def dashboard_groups():
+    return db.session.scalars(group_query().options(joinedload(MentorGroup.academic_year))
+                              .order_by(MentorGroup.name, MentorGroup.id)).all()
+
+
+def roster_entries(items, owner_column, assignment):
+    if not items:
+        return []
+    counts = dict(db.session.execute(select(owner_column, func.count()).where(
+        owner_column.in_([item.id for item in items]), *active(assignment),
+    ).group_by(owner_column)).all())
+    return [(item, counts.get(item.id, 0)) for item in items]
+
+
+def record_page(query):
+    page = request.args.get("page_num", 1, type=int)
+    if not 1 <= page <= 2147483647:
+        abort(404)
+    size = 30
+    rows = db.session.execute(search_students(query).order_by(StudentAcademicYear.academic_year_id)
+                              .limit(size + 1).offset((page - 1) * size)).all()
+    return {"records": rows[:size], "directory_page": page, "has_next": len(rows) > size}
 
 
 def faculty_navigation():
@@ -439,9 +469,10 @@ def faculty_folders(page):
     ).all())
     return render_template(
         "workspace/faculty.html", page=page, filters=filter_choices(), advisor_counts=advisor_counts,
-        folders=[(f, enrollment_count(folder_roster(f))) for f in dashboard_folders()] if page == "classes" else [],
-        groups=[(m, enrollment_count(group_roster(m))) for m in db.session.scalars(
-            group_query().order_by(MentorGroup.name))] if page == "mentees" else [],
+        folders=roster_entries(dashboard_folders(), ClassEnrollment.class_folder_id, ClassEnrollment)
+        if page == "classes" else [],
+        groups=roster_entries(dashboard_groups(), MentorAssignment.mentor_group_id, MentorAssignment)
+        if page == "mentees" else [],
     )
 
 
@@ -452,17 +483,12 @@ def faculty():
         return faculty_folders("classes")
 
     folders = dashboard_folders()
-    groups = db.session.scalars(group_query().order_by(MentorGroup.name)).all()
-    advisor_counts, students = {}, set()
-    for folder in folders:
-        enrolled = {r.student_id for r in db.session.scalars(folder_roster(folder))}
-        students.update(enrolled)
-        advisor_counts[folder.id] = len(enrolled)
-    mentor_counts = {}
-    for group in groups:
-        assigned = {r.student_id for r in db.session.scalars(group_roster(group))}
-        students.update(assigned)
-        mentor_counts[group.id] = len(assigned)
+    groups = dashboard_groups()
+    enrolled = select(ClassEnrollment.student_id).where(
+        ClassEnrollment.class_folder_id.in_([folder.id for folder in folders]), *active(ClassEnrollment))
+    mentored = select(MentorAssignment.student_id).where(
+        MentorAssignment.mentor_group_id.in_([group.id for group in groups]), *active(MentorAssignment))
+    student_total = db.session.scalar(select(func.count()).select_from(enrolled.union(mentored).subquery()))
     review_sets = {
         stage: can_view_review(review_scope(stage, member.id), stage) for stage in ("mentor", "advisor")
     }
@@ -476,14 +502,14 @@ def faculty():
         stage: enrollment_count(pending_reviews(review_scope(stage, member.id), stage))
         for stage in review_sets
     }
-    activities = db.session.scalars(select(ApprovalDecision).where(
+    activities = db.session.scalars(select(ApprovalDecision).options(joinedload(ApprovalDecision.application)).where(
         ApprovalDecision.reviewer_id == member.id, ApprovalDecision.stage.in_(("mentor", "advisor"))
     ).order_by(ApprovalDecision.decided_at.desc(), ApprovalDecision.id.desc()).limit(6)).all()
     return render_template(
         "workspace/faculty.html", page="dashboard", member=member, counts=counts,
-        student_total=len(students), pending=pending, activities=activities,
-        folders=[(f, advisor_counts[f.id]) for f in folders[:4]],
-        groups=[(m, mentor_counts[m.id]) for m in groups[:4]],
+        student_total=student_total, pending=pending, activities=activities,
+        folders=roster_entries(folders[:4], ClassEnrollment.class_folder_id, ClassEnrollment),
+        groups=roster_entries(groups[:4], MentorAssignment.mentor_group_id, MentorAssignment),
         payment_counts={stage: enrollment_count(
             reviewer_fines(stage, member.id).where(Fine.status == "pending_verification")
         ) for stage in review_sets},
@@ -499,16 +525,30 @@ def faculty_section(page):
         return render_template("workspace/faculty.html", page=page, member=member)
     if page != "records":
         abort(404)
-    records = {}
-    for folder in db.session.scalars(folder_query().where(ClassFolder.archived_at.is_(None))):
-        for record in db.session.scalars(search_students(folder_roster(folder))):
-            records[(record.student_id, record.academic_year_id)] = (record, folder, None)
-    for group in db.session.scalars(group_query().order_by(MentorGroup.id)):
-        for record in db.session.scalars(search_students(group_roster(group))):
-            records.setdefault((record.student_id, record.academic_year_id), (record, None, group))
-    return render_template("workspace/faculty.html", page=page, records=sorted(
-        records.values(), key=lambda item: (item[0].student.name.casefold(), item[0].academic_year_id)
-    ))
+    folders = folder_query().where(ClassFolder.archived_at.is_(None)).with_only_columns(ClassFolder.id)
+    enrolled = select(
+        ClassEnrollment.student_id, ClassEnrollment.academic_year_id, ClassEnrollment.class_folder_id,
+    ).where(ClassEnrollment.class_folder_id.in_(folders), *active(ClassEnrollment)).cte()
+    has_enrollment = select(enrolled.c.student_id).where(
+        enrolled.c.student_id == MentorAssignment.student_id,
+        enrolled.c.academic_year_id == MentorAssignment.academic_year_id,
+    ).exists()
+    mentored = select(MentorAssignment.student_id, MentorAssignment.academic_year_id,
+                      null(), MentorAssignment.mentor_group_id).where(
+        MentorAssignment.mentor_group_id.in_(group_query().with_only_columns(MentorGroup.id)),
+        *active(MentorAssignment), ~has_enrollment,
+    )
+    placements = select(enrolled, null().label("group_id")).union_all(mentored).subquery()
+    query = select(StudentAcademicYear, ClassFolder, MentorGroup).join_from(
+        StudentAcademicYear, placements,
+        (StudentAcademicYear.student_id == placements.c.student_id)
+        & (StudentAcademicYear.academic_year_id == placements.c.academic_year_id),
+    ).outerjoin(ClassFolder, ClassFolder.id == placements.c.class_folder_id).outerjoin(
+        MentorGroup, MentorGroup.id == placements.c.group_id
+    ).join(Student, Student.id == StudentAcademicYear.student_id).options(
+        contains_eager(StudentAcademicYear.student), joinedload(StudentAcademicYear.academic_year),
+    )
+    return render_template("workspace/faculty.html", page=page, **record_page(query))
 
 
 @workspace.get("/hod")
@@ -526,12 +566,13 @@ def hod():
     counts = dict(db.session.execute(
         reviews.with_only_columns(Application.status, func.count()).group_by(Application.status)
     ).all())
-    recent = db.session.scalars(reviews.where(Application.status.in_(("approved", "rejected")))
+    recent = db.session.scalars(reviews.options(selectinload(Application.decisions))
+        .where(Application.status.in_(("approved", "rejected")))
         .join(Application.decisions).where(ApprovalDecision.stage == "hod")
         .order_by(ApprovalDecision.decided_at.desc(), ApprovalDecision.id.desc()).limit(5)).all()
     return render_template(
         "workspace/overview.html", page="dashboard", department=department, counts=counts, recent=recent,
-        folders=[(folder, enrollment_count(folder_roster(folder))) for folder in folders[:4]],
+        folders=roster_entries(folders[:4], ClassEnrollment.class_folder_id, ClassEnrollment),
         total_students=total_students, total_classes=len(folders),
         unassigned=enrollment_count(unassigned_hod_reviews(department)) if configured_hod(department, reviewer) else 0,
     )
@@ -566,11 +607,13 @@ def hod_section(page):
     department = db.first_or_404(select(Department).where(Department.code == g.identity.code))
     context = {"page": page, "department": department, "reviewer": reviewer}
     if page == "classes":
-        context["folders"] = [(f, enrollment_count(folder_roster(f))) for f in dashboard_folders()]
+        context["folders"] = roster_entries(dashboard_folders(), ClassEnrollment.class_folder_id, ClassEnrollment)
         context["filters"] = [item for item in filter_choices() if item[0] != "department_id"]
     elif page == "students":
-        query = filter_folders(department_roster(department))
-        context["records"] = db.session.execute(search_students(query)).all()
+        query = filter_folders(department_roster(department)).options(
+            contains_eager(StudentAcademicYear.student), joinedload(StudentAcademicYear.academic_year),
+        )
+        context.update(record_page(query))
         context["filters"] = [item for item in filter_choices() if item[0] != "department_id"]
     elif page == "faculty":
         folders = folder_query().where(ClassFolder.archived_at.is_(None)).with_only_columns(ClassFolder.id)
@@ -671,7 +714,7 @@ def create_folder():
             name=form_name(), department=department, academic_year=year,
             year_level=form_object(YearLevel, "year_level_id"), section=form_object(Section, "section_id"),
         )
-        db.session.add(ClassAdvisorAssignment(class_folder=folder, advisor=faculty, starts_on=date.today()))
+        db.session.add(ClassAdvisorAssignment(class_folder=folder, advisor=faculty, starts_on=college_today()))
         commit()
     except ValueError as error:
         return result("workspace.faculty", str(error), "danger")
@@ -753,7 +796,7 @@ def pdf_permissions(folder_id):
         if term is None:
             abort(404)
     else:
-        today = datetime.now(COLLEGE_TIME).date()
+        today = college_today()
         term = next((value for value in terms if value.starts_on <= today), terms[-1] if terms else None)
 
     sheets = class_semester_sheets(folder, term, lock=changing) if term else []
@@ -848,7 +891,7 @@ def enroll_student(folder, create):
         record = StudentAcademicYear(student=profile, academic_year=folder.academic_year)
     elif record.enrollments:
         raise ValueError("This student already has enrollment history for this year. Transfers are handled separately.")
-    starts_on = date.today()
+    starts_on = college_today()
     db.session.add(ClassEnrollment(student_year=record, class_folder_id=folder.id, starts_on=starts_on))
     add_enrollment_sheets(record, folder.academic_year_id, starts_on)
 
@@ -915,8 +958,9 @@ def edit_group(group_id):
             )).all()
             if len(records) != len(identifiers):
                 raise ValueError("One or more students are already assigned or outside this academic year.")
+            starts_on = college_today()
             db.session.add_all([
-                MentorAssignment(student_year=record, mentor_group_id=group.id, starts_on=date.today())
+                MentorAssignment(student_year=record, mentor_group_id=group.id, starts_on=starts_on)
                 for record in records
             ])
         elif action == "remove":
@@ -925,7 +969,7 @@ def edit_group(group_id):
                 MentorAssignment.student_id == request.form.get("student_id", type=int),
                 *active(MentorAssignment),
             ))
-            assignment.ends_on = date.today()
+            assignment.ends_on = college_today()
         else:
             abort(400)
         commit()

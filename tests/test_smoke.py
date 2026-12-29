@@ -55,3 +55,17 @@ def test_development_configuration_starts_without_mysql(monkeypatch):
         )
         assert url.password == "synthetic@:/#password"
     assert app.test_client().get("/health").status_code == 200
+
+
+def test_explicit_mysql_tls_and_private_signature_directory(monkeypatch, tmp_path):
+    monkeypatch.setenv("JSREC_ENV", "development")
+    monkeypatch.setenv("MYSQL_SSL_CA", str(tmp_path / "mysql-ca.pem"))
+    monkeypatch.setenv("JSREC_SIGNATURE_DIRECTORY", str(tmp_path / "signatures"))
+    app = create_app()
+    assert app.config["SIGNATURE_DIRECTORY"] == (tmp_path / "signatures").resolve()
+    with app.app_context():
+        assert db.engine.url.query["ssl_ca"] == str(tmp_path / "mysql-ca.pem")
+        assert db.engine.url.query["ssl_check_hostname"] == "true"
+    monkeypatch.setenv("JSREC_SIGNATURE_DIRECTORY", app.static_folder)
+    with pytest.raises(ValueError, match="separate from public static"):
+        create_app()
