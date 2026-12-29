@@ -1,6 +1,9 @@
-from flask import Blueprint, abort, make_response, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, url_for
+from sqlalchemy import select
 
-from . import auth, demo
+from . import auth, demo, registration
+from .extensions import db
+from .models import AcademicYear, Department, Section, YearLevel
 
 
 pages = Blueprint("pages", __name__)
@@ -9,7 +12,7 @@ PORTALS = {"student": "Student", "faculty": "Faculty", "hod": "HOD"}
 
 @pages.get("/")
 def home():
-    return render_template("home.html", portals=PORTALS)
+    return render_template("home.html", portals=PORTALS, registration_enabled=auth.enabled())
 
 
 @pages.route("/student/login", methods=["GET", "POST"], defaults={"role": "student"})
@@ -48,3 +51,34 @@ def login(role):
 @pages.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@pages.route("/student/signup", methods=["GET", "POST"])
+def signup():
+    if not auth.enabled():
+        abort(404)
+    error = None
+    status = 200
+    if request.method == "POST":
+        auth.check_csrf()
+        identifier = auth.normalize_identifier(request.form.get("identifier", ""))
+        retry = auth.rate_limited("register", identifier, "student")
+        if retry:
+            return "Registration temporarily unavailable. Try again later.", 429, {"Retry-After": str(retry)}
+        try:
+            registration.register(request.form, identifier)
+        except ValueError as exc:
+            db.session.rollback()
+            auth.audit("registration_failed", "student", network=auth.network_key())
+            db.session.commit()
+            error = str(exc)
+            status = 422
+        else:
+            flash("Your account is active. Sign in with your register number and password.", "success")
+            return redirect(url_for("pages.login", role="student"), code=303)
+    fields = [
+        (field, label, db.session.scalars(select(model).order_by(model.name)).all())
+        for field, label, model in zip(registration.PLACEMENT, ("Department", "Academic year", "Year level", "Section"),
+                                       (Department, AcademicYear, YearLevel, Section), strict=True)
+    ]
+    return render_template("signup.html", csrf=auth.csrf_token(), fields=fields, error=error), status

@@ -7,7 +7,7 @@
 {% block workspace %}
 {% if page == 'dashboard' %}
   <section class="student-welcome"><div><h1>{{ department.name }}</h1><p>{{ g.identity.name }} · Head of Department</p></div></section>
-  <section class="student-overview"><h2>Department overview</h2>
+  <section class="student-overview" data-live="overview"><h2>Department overview</h2>
     <dl class="student-stats staff-stats">
       {% set department_stats = [('Class folders', total_classes), ('Enrolled students', total_students)] if g.identity.current_hod else [] %}
       {% for label, count in department_stats + [('Pending final approvals', counts.get('pending_hod', 0)), ('Approved', counts.get('approved', 0)), ('Rejected', counts.get('rejected', 0))] %}
@@ -15,7 +15,7 @@
       {% endfor %}
     </dl>
   </section>
-  <div class="staff-bento">
+  <div class="staff-bento" data-live="activity">
     <section class="panel"><h2>Final approvals</h2>
       <p>{{ counts.get('pending_hod', 0) }} pending</p><div class="actions">
         <a class="button primary" href="{{ url_for('workspace.review_inbox', stage='hod') }}">Open HOD inbox</a>

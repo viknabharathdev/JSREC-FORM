@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from . import auth, demo
-from .applications import COLLEGE_TIME, SubmissionError, current_sheet, display_ist, submit
+from .applications import COLLEGE_TIME, SubmissionError, add_enrollment_sheets, current_sheet, display_ist, submit
 from .approvals import (
     STAGE_LABELS, DecisionConflict, InvalidDecision, can_view_review, pending_reviews,
     record_decision, review_block, review_scope,
@@ -698,6 +698,7 @@ def pdf_permissions(folder_id):
 @workspace.post("/classes/<int:folder_id>")
 def edit_folder(folder_id):
     require("faculty")
+    begin_write()
     folder = scoped_folder(folder_id)
     if folder.archived_at is not None:
         abort(404)
@@ -721,6 +722,9 @@ def edit_folder(folder_id):
 
 
 def enroll_student(folder, create):
+    db.session.execute(select(AcademicYear.id).where(
+        AcademicYear.id == folder.academic_year_id
+    ).with_for_update())
     registration = form_name("registration_number", 48).upper()
     profile = db.session.scalar(select(Student).where(Student.registration_number == registration))
     if create:
@@ -741,7 +745,9 @@ def enroll_student(folder, create):
         record = StudentAcademicYear(student=profile, academic_year=folder.academic_year)
     elif record.enrollments:
         raise ValueError("This student already has enrollment history for this year. Transfers are handled separately.")
-    db.session.add(ClassEnrollment(student_year=record, class_folder_id=folder.id, starts_on=date.today()))
+    starts_on = date.today()
+    db.session.add(ClassEnrollment(student_year=record, class_folder_id=folder.id, starts_on=starts_on))
+    add_enrollment_sheets(record, folder.academic_year_id, starts_on)
 
 
 @workspace.post("/groups")

@@ -43,7 +43,7 @@
         {% endif %}
       </div>
     </header>
-    <main id="main-content" class="workspace">
+    <main id="main-content" class="workspace"{% if g.auth_account_id is defined and config.POLL_SECONDS %} data-poll-seconds="{{ config.POLL_SECONDS }}" data-poll-account="{{ g.auth_account_id }}"{% endif %}>
       <nav class="breadcrumbs" aria-label="Breadcrumb">
         <a href="{{ url_for('workspace.' ~ g.identity.workspace) }}">Workspace</a>
         {% block crumbs %}{% endblock %}
@@ -51,6 +51,7 @@
       {% for category, message in get_flashed_messages(with_categories=true) %}
         <p class="notice {{ category }}" role="{{ 'alert' if category == 'danger' else 'status' }}">{{ message }}</p>
       {% endfor %}
+      <p class="visually-hidden" role="status" data-live-announcement></p>
       {% block workspace %}{% endblock %}
     </main>
   </div>

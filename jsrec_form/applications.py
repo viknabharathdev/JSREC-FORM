@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 
 from .extensions import db
-from .models import Application, DepartmentHod, SemesterSheet
+from .models import Application, DepartmentHod, Semester, SemesterSheet
 
 
 COLLEGE_TIME = ZoneInfo("Asia/Kolkata")
@@ -25,6 +25,16 @@ def current_sheet(record, today):
         if sheet.semester.starts_on <= today < sheet.semester.ends_on
     ]
     return matching[0] if len(matching) == 1 else None
+
+
+def add_enrollment_sheets(record, academic_year_id, starts_on):
+    existing = {sheet.semester_id for sheet in record.semester_sheets}
+    terms = db.session.scalars(select(Semester.id).where(
+        Semester.academic_year_id == academic_year_id, Semester.ends_on > starts_on,
+    )).all()
+    db.session.add_all(
+        SemesterSheet(student_year=record, semester_id=term) for term in terms if term not in existing
+    )
 
 
 class SubmissionError(ValueError):

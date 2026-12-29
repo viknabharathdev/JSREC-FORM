@@ -17,5 +17,6 @@
       </a>
     {% endfor %}
   </nav>
+  {% if registration_enabled %}<p><a class="portal-text-link" href="{{ url_for('pages.signup') }}">Student Sign Up</a></p>{% endif %}
 </main>
 {% endblock %}

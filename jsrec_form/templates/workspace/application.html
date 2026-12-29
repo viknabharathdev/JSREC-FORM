@@ -3,11 +3,11 @@
 {% block page_title %}Application #{{ application.id }}{% endblock %}
 {% block crumbs %}<span aria-current="page">Application #{{ application.id }}</span>{% endblock %}
 {% block workspace %}
-<section class="page-intro">
+<section class="page-intro" data-live="application-status">
   <div><h1>{{ application_kinds[application.kind] }} application #{{ application.id }}</h1>
     <p>Submitted {{ display_ist(application.submitted_at) }}</p></div>
   <span class="badge-status">{{ application_stages[application.status] }}</span>
 </section>
 {% include "workspace/application_details.html" %}
-{{ approval_timeline(application) }}
+<div data-live="timeline">{{ approval_timeline(application) }}</div>
 {% endblock %}

@@ -118,3 +118,14 @@ def reset_password(identifier):
     audit("password_reset", account.role, account.id)
     db.session.commit()
     click.echo("Password reset. Existing sessions were revoked.")
+
+
+@accounts.command("invite-student")
+@click.argument("identifier")
+def invite_student(identifier):
+    """Issue a single-use code for delivery to the verified college email."""
+    from .registration import issue_invitation
+
+    token = issue_invitation(identifier_or_error(identifier))
+    click.echo("Deliver privately to the verified roster contact. Expires in 24 hours.")
+    click.echo(token)

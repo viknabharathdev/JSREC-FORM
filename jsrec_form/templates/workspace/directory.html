@@ -43,7 +43,7 @@
     <form class="form-grid" method="post">
       {{ csrf_field(csrf) }}
       <label>Student name<input name="student_name" required maxlength="160"></label>
-      <label>Register number<input name="registration_number" required maxlength="48"{% if g.auth_account_id is undefined %} placeholder="DEMO-106"{% endif %}></label>
+      <label>Register number<input name="registration_number" required maxlength="48"></label>
       <button class="button primary" name="action" value="create_student">Create and enroll</button>
     </form>
   </details>

@@ -8,7 +8,7 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 - Use Python 3.11 or 3.12, Flask, Jinja2, HTML5, CSS3, Bootstrap 5, minimal vanilla JavaScript, MySQL, Flask-SQLAlchemy, Flask-Migrate, ReportLab, and Pytest. Keep one full-stack Flask application. Do not use React, Node.js, npm, separate frontend servers, external AI APIs, or microservices.
 - Preserve existing repository work. Inspect relevant files, reuse templates, functions, and services, and avoid unnecessary abstractions or regeneration. Keep tool output and explanations concise.
 - Maintain AGENTS.md and README.md as the only permanent guidance and checkpoint documentation. Add necessary source, tests, dependencies, and migrations. Avoid extra reports, screenshots, demos, assets, and temporary documents in the repository.
-- Never commit `.env`, real signatures, student records, credentials, or private documents. Use synthetic data and isolated development-only demo identities until authentication is available.
+- Never commit `.env`, real signatures, student records, credentials, or private documents. Use synthetic data and demo identities only in isolated tests.
 - Perform development only. Do not deploy. Run relevant tests and resolve failures before claiming completion. Record the checkpoint in README.md and commit the completed work. Push the development branch when authorized and permitted.
 
 ## Semester records and student workflow
@@ -22,7 +22,7 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 
 ## Roles, assignments, and approvals
 
-- Keep demo accounts isolated to development and testing. Seed separate randomly generated passwords and store only hashes. Production accounts are provisioned through the institutional CLI and bound to verified student or staff profiles. Resolve roles, grants, and resource ownership server-side. Keep identity switching and public account registration out of the workspaces.
+- Keep demo identity and seed mechanisms test-only. Bind institutional accounts to verified profiles. Student self-service registration requires a single-use invitation issued by an authorized operator for a verified roster contact. Signup cannot change enrollments or reviewer assignments. Provision faculty and HODs through the institutional CLI. Resolve identities, grants, and ownership server-side.
 
 - Account types are Student, Faculty, and HOD. Faculty may serve as mentor, class advisor, or both.
 - Enforce Student → Mentor → Class Advisor → HOD in sequence. Mentor approval sends the request to the advisor. Advisor approval sends it to the HOD, who makes the final decision. Require a reason for every rejection, preserve the entire decision history, and prevent skipped stages or duplicate actions.

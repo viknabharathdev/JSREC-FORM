@@ -57,14 +57,15 @@
 {% block workspace %}
 {% set folder = enrollment.class_folder if enrollment else none %}
 {% if student_page == 'dashboard' %}
-<section class="student-welcome">
+<section class="student-welcome" data-live="welcome">
   <div>
     <h1>Welcome, {{ profile.name }}</h1>
-    <p>{{ profile.registration_number }}{% if folder %} · {{ folder.department.name }}{% endif %}</p>
+    <p>{{ profile.registration_number }}{% if folder %} · {{ folder.department.name }} · {{ folder.year_level.name }} · {{ folder.section.name }}{% endif %}</p>
+    <p>Mentor {{ mentor.name if mentor else "unassigned" }} · Class advisor {{ advisor.name if advisor else "unassigned" }}</p>
   </div>
   {% if sheet %}<span class="student-term">{{ sheet.semester.name }} · {{ sheet.semester.academic_year.name }}</span>{% endif %}
 </section>
-<section class="student-overview" aria-labelledby="overview-heading">
+<section class="student-overview" aria-labelledby="overview-heading" data-live="overview">
   <h2 id="overview-heading">Application overview</h2>
   <dl class="student-stats">
     {% for key, label in [('total','Total submitted'), ('pending','Pending'), ('approved','Approved'), ('rejected','Rejected'), ('leave','Leave'), ('od','OD')] %}
@@ -75,15 +76,15 @@
 <div class="student-bento">
   <section class="panel student-allowance">
     <h2>Semester allowance</h2>
-    {{ allowance_summary() }}
+    <div data-live="allowance">{{ allowance_summary() }}</div>
     {{ actions() }}
   </section>
-  <section class="panel student-payments">
+  <section class="panel student-payments" data-live="payments">
     <h2>Fines &amp; Payments</h2>
     <dl class="profile-grid"><div><dt>Outstanding fines</dt><dd>₹{{ "{:,.2f}".format(outstanding) }}</dd></div><div><dt>Verified paid</dt><dd>₹{{ "{:,.2f}".format(paid) }}</dd></div></dl>
     <a class="portal-text-link" href="{{ url_for('workspace.student_section', page='payments') }}">View payments →</a>
   </section>
-  <section class="panel student-record-summary">
+  <section class="panel student-record-summary" data-live="semester">
     <h2>Semester Record</h2>
     {% if sheet %}
       <p>{{ sheet.semester.name }} · {{ sheet.semester.academic_year.name }}</p>
@@ -91,16 +92,16 @@
     {% else %}<p class="empty">No active semester record.</p>{% endif %}
     <a class="portal-text-link" href="{{ url_for('workspace.student_section', page='semester') }}">Open semester record →</a>
   </section>
-  <section class="panel student-recent">
+  <section class="panel student-recent" data-live="recent">
     <div class="section-bar"><h2>Recent applications</h2><a class="portal-text-link" href="{{ url_for('workspace.student_section', page='applications') }}">View all →</a></div>
     {{ application_list(recent) }}
   </section>
+  <div class="student-tracking" data-live="timeline">
   {% if recent %}
-  <div class="student-tracking">
     <p class="tracking-label">Latest application · <a href="{{ url_for('workspace.application_detail', application_id=recent[0].id) }}">{{ application_kinds[recent[0].kind] }} #{{ recent[0].id }}</a></p>
     {{ approval_timeline(recent[0]) }}
-  </div>
   {% endif %}
+  </div>
 </div>
 {% else %}
 <header class="student-page-heading"><h1>{{ titles[student_page] }}</h1></header>
@@ -110,16 +111,16 @@
   </section>
   <section class="panel"><h2>Start an application</h2><p>Submitted requests go to your assigned mentor first.</p>{{ actions() }}</section>
 {% elif student_page == 'applications' %}
-  <section class="panel"><h2>Application history</h2>{{ application_list(history) }}</section>
+  <section class="panel" data-live="history"><h2>Application history</h2>{{ application_list(history) }}</section>
 {% elif student_page == 'payments' %}
-  <section class="panel">
+  <section class="panel" data-live="payment-summary">
     <h2>Payment summary</h2>
     <dl class="profile-grid">
       <div><dt>Outstanding fines</dt><dd>₹{{ "{:,.2f}".format(outstanding) }}</dd></div>
       <div><dt>Verified paid</dt><dd>₹{{ "{:,.2f}".format(paid) }}</dd></div>
     </dl>
   </section>
-  <section class="panel"><h2>Fine records</h2>
+  <section class="panel" data-live="fine-records"><h2>Fine records</h2>
     {% for fine in fines %}
       {{ fine_summary(fine) }}
       <a href="{{ url_for('workspace.student_fine', fine_id=fine.id) }}" class="button secondary">
@@ -128,7 +129,7 @@
     {% else %}<p class="empty">No fines have been assigned.</p>{% endfor %}
   </section>
 {% elif student_page == 'semester' %}
-  <section class="panel"><h2>Semester sheet preview</h2>
+  <section class="panel" data-live="sheet"><h2>Semester sheet preview</h2>
     {% for record in records %}<h3>{{ record.academic_year.name }}</h3>{{ sheets(record, link_applications=true) }}
     {% else %}<p class="empty">No academic records yet.</p>{% endfor %}
   </section>

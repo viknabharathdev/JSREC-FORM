@@ -9,7 +9,7 @@
   <section class="student-welcome"><div><h1>Welcome, {{ member.name }}</h1>
     <p>{{ member.staff_code }}{% if roles.advisor %} · Class Advisor{% endif %}{% if roles.mentor %} · Mentor{% endif %}</p></div>
   </section>
-  <section class="student-overview"><h2>Request overview</h2>
+  <section class="student-overview" data-live="overview"><h2>Request overview</h2>
     <dl class="student-stats staff-stats">
       {% for label, count in [('Assigned students', student_total), ('Pending approvals', pending.values()|sum),
           ('Approved applications', counts.get('approved',0)), ('Rejected applications', counts.get('rejected',0)),
@@ -18,7 +18,7 @@
       {% endfor %}
     </dl>
   </section>
-  <div class="staff-bento">
+  <div class="staff-bento" data-live="activity">
     {% for stage, label in [('mentor','Mentor'), ('advisor','Class Advisor')] if stages[stage] %}
     <section class="panel"><h2>{{ label }} review</h2>
       <p>{{ pending[stage] }} pending</p>

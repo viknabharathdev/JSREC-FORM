@@ -3,7 +3,7 @@
 {% block page_title %}{{ review_stages[stage] }} payment verification{% endblock %}
 {% block crumbs %}<span aria-current="page">Payment verification</span>{% endblock %}
 {% block workspace %}
-<section class="page-intro">
+<section class="page-intro" data-live="inbox-count">
   <div><h1>{{ review_stages[stage] }} payment verification</h1><p>{{ fines|length }} {{ "awaiting verification" if status == "pending_verification" else "matching payments" }}</p></div>
 </section>
 <section class="panel">
@@ -13,9 +13,11 @@
       <option value="{{ code }}"{% if status == code %} selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select></label><button class="button secondary">Apply filter</button></form>
+  <div data-live="inbox-results">
   {% for fine in fines %}
     {{ fine_summary(fine) }}
     <a class="button secondary" href="{{ url_for('workspace.reviewer_payment', stage=stage, fine_id=fine.id) }}">Review payment for {{ fine.application.sheet.student_year.student.name }} · {{ application_kinds[fine.application.kind] }} #{{ fine.application_id }}</a>
   {% else %}<p class="empty">No payments match this filter.</p>{% endfor %}
+  </div>
 </section>
 {% endblock %}

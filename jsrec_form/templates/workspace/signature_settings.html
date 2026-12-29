@@ -13,7 +13,7 @@
   {% else %}
     <p>No active signature. Register one before approving applications.</p>
   {% endif %}
-  <p>{{ 'Use a synthetic demonstration image' if g.auth_account_id is undefined else 'Upload your signature image' }} in PNG, JPEG, or WebP format, up to 1 MiB and 2000 × 1000 pixels.</p>
+  <p>Upload your signature image in PNG, JPEG, or WebP format, up to 1 MiB and 2000 × 1000 pixels.</p>
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
   <form class="decision-form" method="post" enctype="multipart/form-data">
     {{ csrf_field(csrf) }}

@@ -528,3 +528,17 @@ class DemoAccount(db.Model):
     identity_key = db.Column(db.String(24), nullable=False, unique=True)
     password_hash = db.Column(db.String(255), nullable=False)
     session_version = db.Column(db.String(32), nullable=False)
+
+
+class StudentRegistration(db.Model):
+    """Operator-verified college contact and its current invitation."""
+
+    student_id = db.Column(db.ForeignKey("student.id"), primary_key=True)
+    college_email = db.Column(db.String(254), nullable=False, unique=True)
+    enrollment_id = db.Column(db.ForeignKey("class_enrollment.id"))
+    invitation_digest = db.Column(db.String(64), unique=True)
+    expires_at = db.Column(db.DateTime)
+    consumed_at = db.Column(db.DateTime)
+
+    student = db.relationship(Student)
+    enrollment = db.relationship(ClassEnrollment)

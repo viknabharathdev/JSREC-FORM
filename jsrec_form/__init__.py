@@ -8,6 +8,7 @@ from werkzeug.security import generate_password_hash
 
 from . import models  # noqa: F401  (register model metadata for Flask-Migrate)
 from .account_cli import accounts
+from .academic_cli import academic
 from .config import load_config
 from .demo import init_demo
 from .extensions import db, migrate
@@ -42,13 +43,14 @@ def create_app():
     migrate.init_app(app, db)
     app.register_blueprint(pages)
     app.register_blueprint(workspace)
-    if app.config["ENVIRONMENT"] != "production":
+    if app.config["DEMO_ENABLED"]:
         app.cli.add_command(init_demo)
     app.cli.add_command(accounts)
+    app.cli.add_command(academic)
 
     @app.after_request
     def secure_response(response):
-        if request.blueprint == "workspace" or request.endpoint == "pages.login":
+        if request.blueprint == "workspace" or request.endpoint in {"pages.login", "pages.signup"}:
             response.headers["Cache-Control"] = "private, no-store"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         if response.mimetype == "text/html":

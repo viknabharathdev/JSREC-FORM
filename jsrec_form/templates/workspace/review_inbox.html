@@ -2,7 +2,7 @@
 {% block page_title %}{{ review_stages[stage] }} approval inbox{% endblock %}
 {% block crumbs %}<span aria-current="page">Approval inbox</span>{% endblock %}
 {% block workspace %}
-<section class="page-intro">
+<section class="page-intro" data-live="inbox-count">
   <div><h1>{{ review_stages[stage] }} approval inbox</h1><p>{{ applications|length }} {{ status|default("pending") }}</p></div>
 </section>
 <section class="panel">
@@ -17,6 +17,7 @@
       </select></label>
       <button class="button secondary">Apply filters</button>
     </form>
+  <div data-live="inbox-results">
     {% if applications %}
     <div class="data-list">
       {% for application in applications %}
@@ -30,5 +31,6 @@
       {% endfor %}
     </div>
     {% else %}<p class="empty">No applications match these filters.</p>{% endif %}
+  </div>
 </section>
 {% endblock %}

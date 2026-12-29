@@ -28,40 +28,55 @@ python -m pytest -q
 
 The default test suite uses SQLite with foreign keys enabled. To run the same suite against MySQL 8.4, configure `MYSQL_TEST_HOST`, `MYSQL_TEST_PORT`, `MYSQL_TEST_USER`, and `MYSQL_TEST_PASSWORD` for a dedicated test server and run `python -m pytest --mysql -q`. The test user needs permission to create and drop the randomly named `jsrec_test_*` schemas and create triggers within them. The suite exercises synthetic student and staff accounts, sequential signatures, independent fines, semester PDF permissions, concurrent actions, and data-access boundaries.
 
-## Local demo dashboards
+## Windows PowerShell with MySQL
 
-```sh
-JSREC_DEMO=1 python -m flask --app jsrec_form demo-init
-JSREC_DEMO=1 python -m flask --app jsrec_form run
-```
-
-Open `http://127.0.0.1:5000/` and choose a sign-in portal. The initializer prints a separate random password for each synthetic account and stores only hashes. Save the displayed passwords. Use `demo-init --reset-passwords` to issue replacements and invalidate existing sessions without resetting workspace records.
-
-| Portal | Demo identifier | Assignment |
-| --- | --- | --- |
-| Student Login | `DEMO-101` | Student |
-| Faculty Login | `DEMO-F1` | Mentor and class advisor for the sample student |
-| Faculty Login | `DEMO-F2` | Additional mentor account |
-| HOD Login | `DEMO-H1` | Head of Computing |
-| HOD Login | `DEMO-H2` | Head of Electronics |
-
-Development demo mode uses the existing SQLite file in the Flask instance directory. Demo sign-in and workspaces require the opt-in flag and a development or testing environment. Use synthetic records and signatures. Use **Signature Settings** in each staff account to upload a synthetic image before trying Approve & Sign.
-
-### Windows PowerShell
+Create a clean MySQL 8.4 database and an authorized MySQL user with access to it. Keep existing databases and signature backups intact. Run these commands from the JSREC-FORM checkout for a local, loopback-only review.
 
 ```powershell
 git switch development/jsrec-form-v1
 git pull --ff-only
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 $env:JSREC_ENV = "development"
-$env:JSREC_DEMO = "1"
-.\.venv\Scripts\python.exe -m flask --app jsrec_form demo-init
+$env:MYSQL_HOST = "127.0.0.1"
+$env:MYSQL_PORT = "3306"
+$env:MYSQL_DATABASE = Read-Host "MySQL database"
+$env:MYSQL_USER = Read-Host "MySQL user"
+$mysqlPassword = Read-Host "MySQL password" -AsSecureString
+$env:MYSQL_PASSWORD = [System.Net.NetworkCredential]::new("", $mysqlPassword).Password
+Remove-Variable mysqlPassword
+$env:SECRET_KEY = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+.\.venv\Scripts\python.exe -m flask --app jsrec_form db upgrade
+.\.venv\Scripts\python.exe -m flask --app jsrec_form db check
 .\.venv\Scripts\python.exe -m flask --app jsrec_form run --host 127.0.0.1
 ```
 
-Use `py -3.11` to create the environment if that is the installed interpreter. The bundled `tzdata` dependency provides `Asia/Kolkata` on systems without an IANA timezone database.
+Open `http://127.0.0.1:5000/`. Use `py -3.11` if needed. The bundled `tzdata` supplies `Asia/Kolkata`. For consistent sessions across restarts, retain the same secret in an untracked `.env` or supply it through the institutional secret store. The default website runs with MySQL, and synthetic demo tooling is confined to the opt-in test environment.
+
+## Academic setup and roster import
+
+Run the institutional CLI with the same database configuration as the website. Substitute verified institutional values for uppercase placeholders. Use `academic list KIND` to find IDs after each step. Dates use ISO format with an exclusive end date. Start with departments, periods and staff, then set up classes and assignments.
+
+```text
+flask --app jsrec_form academic add department CODE "Department name"
+flask --app jsrec_form academic add year "Academic year" START_DATE END_DATE
+flask --app jsrec_form academic add semester YEAR_ID "Semester name" START_DATE END_DATE
+flask --app jsrec_form academic add level "Year level"
+flask --app jsrec_form academic add section "Section"
+flask --app jsrec_form academic add class YEAR_ID DEPARTMENT_ID LEVEL_ID SECTION_ID "Class name"
+flask --app jsrec_form academic add staff STAFF_CODE "Full name"
+flask --app jsrec_form academic add hod DEPARTMENT_ID FACULTY_ID
+flask --app jsrec_form academic add advisor CLASS_ID FACULTY_ID START_DATE
+flask --app jsrec_form academic add group YEAR_ID FACULTY_ID "Mentor group"
+```
+
+On Windows, replace `flask` with `.\.venv\Scripts\python.exe -m flask`. Reviewer IDs in setup are internal faculty IDs. Use staff codes in the `accounts` commands. A provisioned mentor can also manage group membership in the faculty portal.
+
+Prepare a private UTF-8 CSV with the header `registration_number,name,college_email,class_id,starts_on,mentor_group_id`. Omit the final column or leave it blank for students without a mentor group. Verify every roster entry and college email against the institutional source. Run `flask --app jsrec_form academic import-roster PATH` for a dry run. After reviewing the register numbers, class IDs, dates and group IDs, rerun with `--apply` and confirm. Validation rejects duplicate identities, mismatched profiles and conflicting enrollments. The import commits as one transaction and creates semester sheets for applicable periods. Adding a later semester creates eligible sheets for existing enrollments.
+
+## Student registration
+
+Issue an invitation with `flask --app jsrec_form accounts invite-student REGISTER_NUMBER` after reviewing the student's current enrollment and roster contact. Deliver the printed code privately to that verified college email. The code expires in 24 hours, and issuing a replacement invalidates the previous code. The student opens **Student Sign Up**, enters the code, confirms their roster details and sets a password. Successful verification activates the student account without touching assignments. Migration 0012 retains registration contacts and blocks downgrade when these records exist.
 
 ## Institutional accounts
 
@@ -80,13 +95,13 @@ The CLI prompts for passwords without echoing them. Account creation starts inac
 
 Production disables synthetic login and demo initialization. Sessions expire after eight hours by default. `JSREC_AUTH_SESSION_MINUTES` configures the lifetime. Sign-in limits default to five failed attempts per identifier and 120 attempts per client address per 15-minute window. `JSREC_AUTH_NETWORK_ATTEMPTS` adjusts the client-address limit. Set `JSREC_TRUSTED_PROXY_HOPS` only if controlled proxies sanitize forwarding headers and direct clients cannot reach Flask. Verify recovery requests before resetting credentials. Migration 0011 preserves institutional accounts and authentication audit history by blocking downgrade once records exist.
 
-Class folder and mentor group creation and new assignments use the current academic year. Class transfers and CSV import are deferred. The student can submit Leave and OD entries on the active semester sheet when a mentor and class advisor are assigned. `JSREC_SEMESTER_ALLOWANCE` defaults to six combined entries per semester. Each application uses one entry regardless of duration. Requests start at Pending Mentor Approval. Use the mentor, class advisor, and HOD inboxes to review them in order. Students can follow each decision and its remarks in the application timeline.
+Class folder and mentor group creation and new assignments use the current academic year. Class transfers use the existing institutional maintenance process. The student can submit Leave and OD entries on the active semester sheet when a mentor and class advisor are assigned. `JSREC_SEMESTER_ALLOWANCE` defaults to six combined entries per semester. Each application uses one entry regardless of duration. Requests start at Pending Mentor Approval. Use the mentor, class advisor, and HOD inboxes to review them in order. Students can follow each decision and its remarks in the application timeline.
 
 Approvals stay with the reviewers recorded for the application. CP-004 applications keep their saved mentor and advisor. Migration 0004 recovers their class when enrollment history identifies it unambiguously. If an application reaches HOD review without a saved HOD, the currently configured HOD for the saved class's department must confirm the assignment in **Resolve unassigned reviews** and enter a reason. Applications without a known class or a configured HOD remain blocked. Migration 0009 preserves the assignment and reason in append-only history and blocks downgrade once a resolution exists. Decision times are stored in UTC and shown in IST. Migration 0004 requires permission to create database triggers, and downgrade is blocked after any approval decision is recorded.
 
 ## Manual fines and payment verification
 
-The assigned mentor and class advisor can each record one fine during their own review stage. The optional `JSREC_FINE_MAX_AMOUNT` sets a positive INR ceiling with two decimal places. Its default is the storage limit. Demo fine amounts are synthetic.
+The assigned mentor and class advisor can each record one fine during their own review stage. The optional `JSREC_FINE_MAX_AMOUNT` sets a positive INR ceiling with two decimal places. Its default is the storage limit.
 
 Students can record offline payments on the dashboard. Cash and other offline references are optional, and bank transfers require a reference. The faculty member who assigned the fine verifies the declaration or rejects it with a reason. Students may submit corrected evidence after rejection. An unverified fine blocks approval at that stage. Verification clears the hold and leaves the application awaiting a separate faculty decision.
 
@@ -94,7 +109,7 @@ Migration 0005 creates the fine and payment history tables, requires permission 
 
 ## Electronic signature images
 
-In **Signature Settings**, demo faculty and HODs can upload or replace a synthetic PNG, JPEG, or WebP image. The upload limit is 1 MiB with normalized dimensions up to 2000 × 1000 pixels. The application stores normalized PNG versions in the private, Git-ignored `instance/signatures/` directory. Back up this directory alongside the database if preserving signed demo records.
+In **Signature Settings**, authorized faculty and HODs can upload or replace a PNG, JPEG, or WebP image. The upload limit is 1 MiB with normalized dimensions up to 2000 × 1000 pixels. The application stores normalized PNG versions in the private, Git-ignored `instance/signatures/` directory. Back up this directory alongside the database to preserve signed records.
 
 **Approve & Sign** records the reviewer's current image version and the actual UTC decision time together. Approval requires explicit confirmation and an active image. Replacing the image preserves previous signed records. Prior unsigned approvals keep their original timestamps and are labeled as legacy. Semester previews display separate Leave and On-Duty sections, with IST approval dates and the saved signature in the respective reviewer cell.
 
@@ -120,6 +135,12 @@ Assignment dates use an inclusive start and an exclusive end. A null end represe
 
 Revisions 0001 and 0003 block downgrades that would delete academic records or applications. Revisions 0002, 0004–0007, and 0009–0011 also stop when dropping their data would lose assignment history, decisions, fines, signature versions, semester numbers, or audit records. Use a tested backup and forward migration to recover a populated database.
 
+## Dashboard refresh and dependency review
+
+Dashboard activity and inbox pages refresh automatically while visible. Configure the interval through `JSREC_POLL_SECONDS` (5–300 seconds, default 30). Set it to 0 to disable polling.
+
+Pillow 13.0.0 remains the latest compatible release at this checkpoint. Its open advisory CVE-2026-137940 concerns ImageMath integer arithmetic. The application validates and normalizes PNG, JPEG, and WebP uploads using a format allowlist and uses image compositing for PDFs. Neither path uses ImageMath. [Pillow advisory](https://osv.dev/vulnerability/GHSA-rr9w-vmjp-9cg9)
+
 ## Checkpoint status
 
 | Checkpoint | Scope | Status |
@@ -138,5 +159,6 @@ Revisions 0001 and 0003 block downgrades that would delete academic records or a
 | CP-009 | Advisor-controlled student PDF downloads | Implemented |
 | CP-010 | Authentication and role-based authorization | Implemented |
 | CP-011 | Integration testing, security hardening, and final development verification | Implemented |
+| CP-012 | Institutional registration, academic setup, and live MySQL workspaces | Implemented |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

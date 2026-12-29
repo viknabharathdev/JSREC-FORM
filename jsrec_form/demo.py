@@ -30,7 +30,7 @@ IDENTITIES = {
 
 def enabled():
     return current_app.config["DEMO_ENABLED"] and current_app.config["ENVIRONMENT"] in {
-        "development", "testing",
+        "testing",
     }
 
 

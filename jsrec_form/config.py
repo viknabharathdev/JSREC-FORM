@@ -29,7 +29,7 @@ def load_config():
 
     testing = environment == "testing"
     production = environment == "production"
-    demo = not production and os.getenv("JSREC_DEMO") == "1"
+    demo = testing and os.getenv("JSREC_DEMO") == "1"
     secret = os.getenv("SECRET_KEY") or None
     if production and (not secret or len(secret) < 32):
         raise ValueError("Production requires a private SECRET_KEY of at least 32 characters.")
@@ -43,10 +43,11 @@ def load_config():
     trusted_hops = int(os.getenv("JSREC_TRUSTED_PROXY_HOPS", "0"))
     if not 0 <= trusted_hops <= 5:
         raise ValueError("JSREC_TRUSTED_PROXY_HOPS must be between 0 and 5.")
+    poll_interval = int(os.getenv("JSREC_POLL_SECONDS", "30"))
+    if poll_interval != 0 and not 5 <= poll_interval <= 300:
+        raise ValueError("JSREC_POLL_SECONDS must be 0 or between 5 and 300.")
     if testing:
         database_url = "sqlite:///:memory:"
-    elif demo:
-        database_url = "sqlite:///cp003-demo.sqlite"
     else:
         database_url = URL.create(
             "mysql+pymysql",
@@ -60,6 +61,7 @@ def load_config():
 
     return {
         "TESTING": testing,
+        "POLL_SECONDS": poll_interval,
         "ENVIRONMENT": environment,
         "DEMO_ENABLED": demo,
         "SEMESTER_ALLOWANCE": allowance,

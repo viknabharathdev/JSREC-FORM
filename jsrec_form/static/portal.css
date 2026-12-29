@@ -199,3 +199,7 @@
 .permission-controls { min-width: 0; margin: 18px 0 0; padding: 16px; border: 1px solid var(--border); border-radius: 10px; }
 .permission-controls legend { width: auto; float: none; padding: 0 6px; font-size: 18px; font-weight: 700; }
 .permission-controls .permission-choice { margin: 14px 0; }
+
+.signup-placement { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.signup-placement select { display: block; width: 100%; min-height: 44px; border: 1px solid #8291a6; border-radius: .5rem; padding: .5rem; background: white; font: inherit; }
+@media (max-width: 480px) { .signup-placement { grid-template-columns: 1fr; } }
