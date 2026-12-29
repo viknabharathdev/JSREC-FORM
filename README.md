@@ -151,7 +151,9 @@ Revisions 0001 and 0003 block downgrades that would delete academic records or a
 
 ## Dashboard refresh and dependency review
 
-Dashboard activity and inbox pages refresh automatically while visible. Configure the interval through `JSREC_POLL_SECONDS` (5–300 seconds, default 30). Set it to 0 to disable polling.
+Dashboard activity and inbox pages refresh while visible and pause while a form is being edited. Configure the interval through `JSREC_POLL_SECONDS` (5–300 seconds, default 30) or System Settings. Set it to 0 to disable polling.
+
+All four portals include an account-specific notification inbox with read and unread views. Migration 0016 adds notices for new reviews, decisions, fines, payments, PDF access changes and account updates. The inbox links to existing authorized pages. Notices are delivered inside the application.
 
 Pillow 13.0.0 remains the latest compatible release at this checkpoint. Its open advisory CVE-2026-137940 concerns ImageMath integer arithmetic. The application validates and normalizes PNG, JPEG, and WebP uploads using a format allowlist and uses image compositing for PDFs. Neither path uses ImageMath. [Pillow advisory](https://osv.dev/vulnerability/GHSA-rr9w-vmjp-9cg9)
 
@@ -174,8 +176,9 @@ Pillow 13.0.0 remains the latest compatible release at this checkpoint. Its open
 | CP-010 | Authentication and role-based authorization | Implemented |
 | CP-011 | Integration testing, security hardening, and final development verification | Implemented |
 | CP-012 | Institutional registration, academic setup, and live MySQL workspaces | Implemented |
-
-The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.
 | CP-013 | Institutional admin portal and scoped administrative access | Implemented |
 | CP-014 | Browser-based academic setup, roster imports, and assignment history | Implemented |
 | CP-015 | Verified signup, invitation management, and assisted account recovery | Implemented |
+| CP-016 | Four-portal frontend refinement, live updates, and private notifications | Implemented |
+
+The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

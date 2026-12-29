@@ -29,10 +29,29 @@ const liveRegions = livePage && Array.from(livePage.querySelectorAll('[data-live
 if (liveRegions?.length) {
   const announcement = livePage.querySelector('[data-live-announcement]');
   const interval = Number(livePage.dataset.pollSeconds) * 1000;
+  const summaryUrl = liveRegions.length === 1 && liveRegions[0].dataset.summaryUrl;
   let stopped = false;
   let request = null;
   let timer;
   let updateCount = 0;
+  let failures = 0;
+  const editedForms = new Set();
+
+  livePage.addEventListener('input', event => {
+    const form = event.target.closest('form');
+    if (form?.method === 'post') editedForms.add(form);
+  });
+  livePage.addEventListener('reset', event => editedForms.delete(event.target));
+
+  function editing() {
+    return editedForms.size > 0 || document.querySelector('dialog[open], .modal.show') ||
+      document.activeElement?.matches('input, textarea, select, [contenteditable]');
+  }
+
+  function temporaryFailure() {
+    failures += 1;
+    if (failures === 2) notify('Live updates are temporarily unavailable. Retrying automatically.');
+  }
 
   function notify(message) {
     announcement.classList.replace('visually-hidden', 'notice');
@@ -46,37 +65,57 @@ if (liveRegions?.length) {
 
   async function refresh() {
     if (document.hidden || stopped || request) return;
+    if (editing()) {
+      schedule();
+      return;
+    }
     request = new AbortController();
     try {
-      const response = await fetch(location.href, { cache: 'no-store', signal: request.signal });
+      const response = await fetch(summaryUrl || location.href, { cache: 'no-store', signal: request.signal });
       if (response.redirected || response.status === 401 || response.status === 403 || response.status === 404) {
         stopped = true;
         notify('Reload this page to continue receiving updates.');
         return;
       }
-      if (!response.ok) return;
-      const next = new DOMParser().parseFromString(await response.text(), 'text/html');
-      if (next.querySelector('[data-poll-account]')?.dataset.pollAccount !== livePage.dataset.pollAccount) {
+      if (!response.ok) {
+        temporaryFailure();
+        return;
+      }
+      const summary = summaryUrl ? await response.json() : null;
+      const next = summary ? null : new DOMParser().parseFromString(await response.text(), 'text/html');
+      const account = summary ? String(summary.account) : next.querySelector('[data-poll-account]')?.dataset.pollAccount;
+      if (account !== livePage.dataset.pollAccount) {
         stopped = true;
         notify('Your sign-in changed. Reload this page to continue.');
         return;
       }
-      if (document.hidden) return;
+      if (document.hidden || editing()) return;
       let updated = false;
-      for (const region of liveRegions) {
-        if (region.contains(document.activeElement)) continue;
-        const incoming = next.querySelector(`[data-live="${region.dataset.live}"]`);
-        if (incoming && incoming.innerHTML !== region.innerHTML) {
-          region.replaceChildren(...incoming.childNodes);
-          updated = true;
+      if (summary) {
+        const count = liveRegions[0].querySelector('[data-unread]');
+        updated = String(summary.unread) !== count.textContent;
+        count.textContent = summary.unread;
+        count.setAttribute('aria-label', `${summary.unread} unread`);
+        count.hidden = !summary.unread;
+      } else {
+        for (const region of liveRegions) {
+          if (region.contains(document.activeElement)) continue;
+          const incoming = next.querySelector(`[data-live="${region.dataset.live}"]`);
+          if (incoming && incoming.innerHTML !== region.innerHTML) {
+            region.replaceChildren(...incoming.childNodes);
+            updated = true;
+          }
         }
       }
       if (updated) {
         updateCount += 1;
         notify(updateCount === 1 ? 'Academic records updated.' : `Academic records updated (${updateCount}).`);
+      } else if (failures >= 2) {
+        notify('Live updates resumed.');
       }
-    } catch {
-      // A transient network failure will be retried on the next visible interval.
+      failures = 0;
+    } catch (error) {
+      if (error.name !== 'AbortError') temporaryFailure();
     } finally {
       request = null;
       schedule();

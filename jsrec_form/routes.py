@@ -57,7 +57,8 @@ def health():
 
 
 def limited_response(retry, purpose):
-    return f"{purpose} temporarily unavailable. Try again later.", 429, {"Retry-After": str(retry)}
+    return render_template("error.html", title="Too many requests",
+                           message=f"{purpose} temporarily unavailable. Try again later."), 429, {"Retry-After": str(retry)}
 
 
 def signup_claim():

@@ -19,7 +19,7 @@ def test_home_renders_base_and_home_templates(app):
     assert response.mimetype == "text/html"
     assert b"<title>JSREC-FORM</title>" in response.data
     assert b"Jai Shriram Engineering College" in response.data
-    assert b"Student Leave and On-Duty semester records" in response.data
+    assert b"Leave and On-Duty Management" in response.data
 
 
 def test_health_reports_application_status(app):

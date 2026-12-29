@@ -7,7 +7,7 @@ from secrets import token_urlsafe
 from sqlalchemy import select
 from werkzeug.security import generate_password_hash
 
-from . import auth
+from . import auth, notifications
 from .extensions import begin_write, db
 from .institutional import record_event
 from .models import Account, AccountRecovery
@@ -58,6 +58,7 @@ def recover(code, token, password, confirmation):
     auth.clear_failed_attempts("recovery", code)
     auth.audit("password_recovered", account.role, account.id, auth.network_key())
     record_event("password_recovered", f"account:{candidate}", candidate)
+    notifications.for_account(account.id, "password_recovered")
     role = account.role
     db.session.commit()
     return role

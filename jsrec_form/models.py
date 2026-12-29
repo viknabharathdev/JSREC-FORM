@@ -591,3 +591,15 @@ class AccountRecovery(db.Model):
 class AccountContact(db.Model):
     account_id = db.Column(db.ForeignKey("account.id"), primary_key=True)
     phone = db.Column(db.String(32), nullable=False)
+
+
+class Notification(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    account_id = db.Column(db.ForeignKey("account.id"), nullable=False)
+    kind = db.Column(db.String(32), nullable=False)
+    application_id = db.Column(db.ForeignKey("application.id"), index=True)
+    stage = db.Column(db.String(10))
+    created_at = db.Column(db.DateTime, nullable=False)
+    read_at = db.Column(db.DateTime)
+
+    __table_args__ = (db.Index("ix_notification_inbox", "account_id", "read_at", "id"),)

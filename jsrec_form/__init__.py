@@ -1,8 +1,9 @@
 from datetime import timedelta
 from secrets import token_urlsafe
 
-from flask import Flask, request
+from flask import Flask, render_template, request
 from sqlalchemy import event
+from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash
 
@@ -15,6 +16,7 @@ from .academic_cli import academic
 from .config import load_config
 from .demo import init_demo
 from .extensions import db, migrate
+from .notifications import unread_count
 from .routes import pages
 from .workspaces import account_phone, workspace
 
@@ -47,11 +49,30 @@ def create_app():
     app.register_blueprint(pages)
     app.register_blueprint(workspace)
     app.register_blueprint(admin)
-    app.jinja_env.globals.update(policy=policy, admin_sections=SECTIONS, account_phone=account_phone)
+    app.jinja_env.globals.update(policy=policy, admin_sections=SECTIONS, account_phone=account_phone,
+                                 unread_count=unread_count)
     if app.config["DEMO_ENABLED"]:
         app.cli.add_command(init_demo)
     app.cli.add_command(accounts)
     app.cli.add_command(academic)
+
+    @app.errorhandler(HTTPException)
+    def error_page(error):
+        messages = {
+            401: "Sign in again to continue.",
+            403: "You do not have access to perform this action.",
+            404: "The page or record you requested could not be found.",
+            405: "This action is unavailable from the requested page.",
+            413: "The submitted file or form exceeds the allowed size.",
+            429: "Please wait before trying again.",
+        }
+        custom_message = error.description if error.description != type(error).description else None
+        response = error.get_response()
+        message = ("This request could not be completed. Try again later." if error.code >= 500 else
+                   custom_message or messages.get(error.code, error.description))
+        response.set_data(render_template("error.html", title=error.name, message=message))
+        response.content_type = "text/html; charset=utf-8"
+        return response
 
     @app.after_request
     def secure_response(response):

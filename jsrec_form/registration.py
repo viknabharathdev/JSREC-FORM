@@ -10,7 +10,7 @@ from sqlalchemy import Integer, cast, select
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash
 
-from . import auth
+from . import auth, notifications
 from .applications import COLLEGE_TIME
 from .extensions import begin_write, db
 from .institutional import record_event
@@ -150,6 +150,7 @@ def register(form, identifier=None, verified_digest=None):
     try:
         db.session.flush()
         auth.audit("registered", "student", account.id, auth.network_key())
+        notifications.for_account(account.id, "account_registered")
         auth.clear_failed_attempts("register", student.registration_number)
         db.session.commit()
     except IntegrityError:

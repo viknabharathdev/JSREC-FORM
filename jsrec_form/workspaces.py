@@ -3,10 +3,10 @@ from decimal import Decimal
 import re
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, session, url_for
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import auth, demo
+from . import auth, demo, notifications
 from .applications import COLLEGE_TIME, SubmissionError, add_enrollment_sheets, current_sheet, display_ist, submit
 from .approvals import (
     STAGE_LABELS, DecisionConflict, InvalidDecision, can_view_review, pending_reviews,
@@ -18,7 +18,7 @@ from .institutional import policy
 from .models import (
     Account, AccountContact, AccountSession, AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive,
     DepartmentHod, Faculty, Fine, HodAssignmentResolution,
-    MentorAssignment, MentorGroup, PaymentDeclaration, Section, Semester, SemesterPdfEvent, SemesterSheet,
+    MentorAssignment, MentorGroup, Notification, PaymentDeclaration, Section, Semester, SemesterPdfEvent, SemesterSheet,
     SignatureVersion, Student, StudentAcademicYear, YearLevel,
 )
 from .semester_documents import (
@@ -54,7 +54,9 @@ def load_identity():
             return redirect(url_for("pages.home"))
         abort(401)
     if identity.workspace == "admin" and request.endpoint not in {
-        "workspace.index", "workspace.logout", "workspace.password_settings", "workspace.contact_settings"
+        "workspace.index", "workspace.logout", "workspace.password_settings", "workspace.contact_settings",
+        "workspace.notification_inbox", "workspace.notification_summary",
+        "workspace.mark_notification", "workspace.mark_all_notifications",
     }:
         abort(404)
     g.identity = identity
@@ -66,7 +68,7 @@ def load_identity():
 @workspace.context_processor
 def ui_context():
     return {
-        "csrf": auth.csrf_token(),
+        "csrf": auth.csrf_token() if current_app.secret_key else None,
         "application_kinds": Application.KINDS, "application_stages": Application.STAGES,
         "display_ist": display_ist, "review_stages": STAGE_LABELS,
         "payment_methods": PaymentDeclaration.METHODS,
@@ -82,6 +84,52 @@ def logout():
         auth.logout()
     session.clear()
     return redirect(url_for("pages.home"), code=303)
+
+
+@workspace.get("/notifications")
+def notification_inbox():
+    if not auth.enabled():
+        abort(404)
+    unread_only = request.args.get("status") == "unread"
+    query = notifications.owned_notices()
+    if unread_only:
+        query = query.where(Notification.read_at.is_(None))
+    inbox = db.paginate(query.order_by(Notification.id.desc()), per_page=30, max_per_page=30, error_out=False)
+    return render_template("workspace/notifications.html", inbox=inbox, unread_only=unread_only,
+                           labels=notifications.LABELS, notice_link=notifications.notice_link)
+
+
+@workspace.get("/notifications/summary")
+def notification_summary():
+    if not auth.enabled():
+        abort(404)
+    return {"account": g.auth_account_id, "unread": notifications.unread_count()}
+
+
+@workspace.post("/notifications/<int:notice_id>")
+def mark_notification(notice_id):
+    if not auth.enabled():
+        abort(404)
+    action = request.form.get("action")
+    if action not in {"read", "unread"}:
+        abort(400)
+    begin_write()
+    notice = db.first_or_404(notifications.owned_notices().where(Notification.id == notice_id).with_for_update())
+    notice.read_at = (notice.read_at or auth.utc_now()) if action == "read" else None
+    db.session.commit()
+    return redirect(url_for("workspace.notification_inbox"), code=303)
+
+
+@workspace.post("/notifications/read-all")
+def mark_all_notifications():
+    if not auth.enabled():
+        abort(404)
+    begin_write()
+    db.session.execute(update(Notification).where(
+        Notification.account_id == g.auth_account_id, Notification.read_at.is_(None),
+    ).values(read_at=auth.utc_now()))
+    db.session.commit()
+    return redirect(url_for("workspace.notification_inbox"), code=303)
 
 
 @workspace.route("/account/password", methods=["GET", "POST"])
@@ -129,13 +177,16 @@ def contact_settings():
     if not account:
         abort(403)
     contact = db.session.get(AccountContact, account.id, with_for_update=True)
+    changed = number != (contact.phone if contact else "")
     if number and contact:
         contact.phone = number
     elif number:
         db.session.add(AccountContact(account_id=account.id, phone=number))
     elif contact:
         db.session.delete(contact)
-    auth.audit("contact_updated", role, account.id, auth.network_key())
+    if changed:
+        auth.audit("contact_updated", role, account.id, auth.network_key())
+        notifications.for_account(account.id, "contact_changed")
     db.session.commit()
     return result(endpoint, "Contact details saved.", **values)
 
@@ -324,8 +375,9 @@ def submit_application(kind):
         db.session.rollback()
         return render_student("A mentor and class advisor must be assigned before you can submit.", page="apply")
     try:
-        submit(request.form, sheet, kind, enrollment, mentor, advisor,
-               policy("SEMESTER_ALLOWANCE"), current_app.config["SEMESTER_TYPE_ALLOWANCES"])
+        application = submit(request.form, sheet, kind, enrollment, mentor, advisor,
+                             policy("SEMESTER_ALLOWANCE"), current_app.config["SEMESTER_TYPE_ALLOWANCES"])
+        notifications.for_reviewer(application, "mentor")
         db.session.commit()
     except SubmissionError as error:
         db.session.rollback()
@@ -567,6 +619,7 @@ def resolve_hod_assignment(application_id):
         application=application, department_id=department.id, reviewer=reviewer, reason=reason,
         resolved_at=datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0),
     ))
+    notifications.for_reviewer(application, "hod")
     commit()
     return result("workspace.review_detail", "HOD assignment recorded. The application awaits your decision.",
                   stage="hod", application_id=application.id)
@@ -721,7 +774,7 @@ def pdf_permissions(folder_id):
         advisor = faculty_member()
         enabled = action == "enable"
         now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
-        changed = 0
+        changed_students = []
         for sheet in selected:
             if sheet.download_enabled == enabled:
                 continue
@@ -729,9 +782,11 @@ def pdf_permissions(folder_id):
             db.session.add(SemesterPdfEvent(
                 sheet_id=sheet.id, class_folder_id=folder.id, advisor_id=advisor.id, action=action, occurred_at=now,
             ))
-            changed += 1
+            changed_students.append(sheet.student_id)
+        notifications.for_pdf_students(changed_students, enabled)
         db.session.commit()
-        message = f"Download permission updated for {changed} semester records." if changed else "Permissions already match."
+        message = (f"Download permission updated for {len(changed_students)} semester records."
+                   if changed_students else "Permissions already match.")
         return result("workspace.pdf_permissions", message, folder_id=folder.id, semester=term.id)
 
     entries = sorted(sheets, key=lambda sheet: (sheet.student_year.student.name.casefold(), sheet.id))
@@ -964,6 +1019,11 @@ def decide_application(stage, application_id):
     try:
         record_decision(application, stage, reviewer, request.form.get("decision", ""),
                         request.form.get("remarks", ""), request.form.get("signature_version_id", type=int))
+        if application.status.startswith("pending_"):
+            notifications.for_reviewer(application, application.status.removeprefix("pending_"))
+            notifications.for_student(application, "stage_approved", stage)
+        else:
+            notifications.for_student(application, "application_" + application.status, stage)
         db.session.commit()
     except InvalidDecision as error:
         db.session.rollback()
@@ -991,6 +1051,7 @@ def create_fine(stage, application_id):
     try:
         assign_fine(application, stage, reviewer, request.form.get("amount", ""),
                     request.form.get("reason", ""), policy("FINE_MAX_AMOUNT"))
+        notifications.for_student(application, "fine_assigned", stage)
         db.session.commit()
     except (FineConflict, IntegrityError):
         db.session.rollback()
@@ -1049,6 +1110,7 @@ def student_fine(fine_id):
     try:
         record_payment(fine, request.form.get("method", ""), request.form.get("reference", ""),
                        request.form.get("payment_date", ""), request.form.get("remarks", ""))
+        notifications.for_reviewer(fine.application, fine.stage, "payment_recorded")
         db.session.commit()
     except (FineConflict, IntegrityError):
         db.session.rollback()
@@ -1072,6 +1134,7 @@ def reviewer_payment(stage, fine_id):
     try:
         verify_payment(fine, request.form.get("declaration_id", type=int), reviewer,
                        request.form.get("decision", ""), request.form.get("reason", ""))
+        notifications.for_student(fine.application, "payment_" + request.form["decision"], stage)
         db.session.commit()
     except (FineConflict, IntegrityError):
         db.session.rollback()

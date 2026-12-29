@@ -1,0 +1,47 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import csrf_field %}
+{% block page_title %}Notifications{% endblock %}
+{% block crumbs %}<span aria-current="page">Notifications</span>{% endblock %}
+{% block workspace %}
+<header class="page-intro"><h1>Notifications</h1></header>
+<section class="panel" aria-label="Notification inbox">
+  <div class="section-bar">
+    <nav class="workspace-actions" aria-label="Filter notifications">
+      <a class="button {{ 'secondary' if unread_only else 'primary' }}" href="{{ url_for('workspace.notification_inbox') }}"{% if not unread_only %} aria-current="page"{% endif %}>All</a>
+      <a class="button {{ 'primary' if unread_only else 'secondary' }}" href="{{ url_for('workspace.notification_inbox', status='unread') }}"{% if unread_only %} aria-current="page"{% endif %}>Unread</a>
+    </nav>
+    <form method="post" action="{{ url_for('workspace.mark_all_notifications') }}">
+      {{ csrf_field(csrf) }}
+      <button class="button secondary">Mark all as read</button>
+    </form>
+  </div>
+  <div data-live="notification-results">
+    {% if inbox.items %}
+    <ul class="notification-list">
+      {% for notice in inbox.items %}
+      <li>
+        <div><p>{{ labels[notice.kind] }}</p>
+          <p class="portal-muted">
+            {{ display_ist(notice.created_at) }}{% if notice.stage %} · {{ review_stages[notice.stage] }}{% endif %}
+            {% if notice_link(notice) %} · <a class="portal-text-link" href="{{ notice_link(notice) }}">View related page</a>{% endif %}
+          </p>
+        </div>
+        <form method="post" action="{{ url_for('workspace.mark_notification', notice_id=notice.id) }}">
+          {{ csrf_field(csrf) }}
+          <button class="button secondary" name="action" value="{{ 'unread' if notice.read_at else 'read' }}">Mark as {{ 'unread' if notice.read_at else 'read' }}</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="notification-empty">{{ 'You have no unread notifications.' if unread_only else 'Updates about your applications or account will appear here.' }}</p>
+    {% endif %}
+    {% if inbox.has_prev or inbox.has_next %}
+    <nav class="workspace-actions" aria-label="Notification pages">
+      {% if inbox.has_prev %}<a class="button secondary" href="{{ url_for('workspace.notification_inbox', status=request.args.get('status'), page=inbox.prev_num) }}">Previous page</a>{% endif %}
+      {% if inbox.has_next %}<a class="button secondary" href="{{ url_for('workspace.notification_inbox', status=request.args.get('status'), page=inbox.next_num) }}">Next page</a>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

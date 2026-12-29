@@ -50,3 +50,5 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 Use the original college banner from `jsrec_form/static/images/college-header.png` and its lossless `college-header.webp` in the shared Jinja2 header above navigation on every dashboard and future authentication page. Keep the original logos, colors, and proportions, with responsive sizing on white and no cropping or stretching.
 
 Use responsive Jinja2 and Bootstrap 5 with a clean Bento-style academic dashboard, consistent sidebar navigation, reusable components, accessible contrast and controls, straightforward approval and rejection actions, and status badges. Keep JavaScript and visual clutter minimal. Omit unnecessary landing pages, decorative animations, and filler content.
+
+Scope in-app notifications to their recipient accounts and record them with the relevant transaction. Authorize linked records independently. Pause live refreshes while tabs are hidden or forms are being edited.

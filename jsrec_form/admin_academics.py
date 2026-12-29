@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash
 
-from . import auth
+from . import auth, notifications
 from .academic_changes import change_student, pending, replace_advisor, replace_hod, reviewer_replacement, set_group, today
 from .academic_cli import CATALOG, FOREIGN, add_catalog, add_roster_student, field, lookup, roster_rows
 from .account_cli import stage_institutional_account
@@ -556,6 +556,7 @@ def reroute(application_id):
             abort(409, "The proposed reviewer changed. Review the application again.")
         stage = application.status.removeprefix("pending_")
         setattr(application, f"{stage}_id", after)
+        notifications.for_reviewer(application, stage)
         commit_change("reviewer_rerouted", f"application:{application.id}:{stage}:{before}->{after} {reason}", actor)
         return changed("assignments", "Current reviewer updated and recorded. The approval stage is unchanged.")
     application = db.get_or_404(Application, application_id)

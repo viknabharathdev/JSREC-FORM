@@ -7,7 +7,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from sqlalchemy import func, select
 from werkzeug.security import check_password_hash
 
-from . import auth
+from . import auth, notifications
 from .applications import COLLEGE_TIME, display_ist
 from .extensions import begin_write, db
 from .institutional import SETTINGS, parse_setting, policy, record_event
@@ -54,7 +54,7 @@ def require_admin():
 
 @admin.context_processor
 def admin_context():
-    return {"csrf": auth.csrf_token(), "display_ist": display_ist}
+    return {"csrf": auth.csrf_token() if g.get("identity") else None, "display_ist": display_ist}
 
 
 def fresh_confirmation():
@@ -120,7 +120,7 @@ def dashboard():
         ("Active classes", dashboard_count(ClassFolder, ClassFolder.archived_at.is_(None))),
         ("Pending registrations", dashboard_count(StudentRegistration,
             StudentRegistration.invitation_digest.is_not(None), StudentRegistration.consumed_at.is_(None),
-            StudentRegistration.expires_at > auth.utc_now())),
+            StudentRegistration.revoked_at.is_(None), StudentRegistration.expires_at > auth.utc_now())),
         ("Pending Leave", pending.get("leave", 0)),
         ("Pending OD", pending.get("od", 0)),
         ("Outstanding fines", dashboard_count(Fine, Fine.status.in_(("outstanding", "pending_verification")))),
@@ -178,6 +178,7 @@ def set_account_status(account_id):
         action = "activated" if active else "deactivated"
         record_event("account_" + action, f"account:{account.id}", actor.id)
         auth.audit(action, account.role, account.id)
+        notifications.for_account(account.id, "account_" + action)
     db.session.commit()
     flash(f"Account is {state}.", "success")
     return redirect(url_for("admin.section", section="accounts"), code=303)

@@ -50,10 +50,20 @@
       </div>
     </header>
     <main id="main-content" class="workspace"{% if g.auth_account_id is defined and policy("POLL_SECONDS") %} data-poll-seconds="{{ policy("POLL_SECONDS") }}" data-poll-account="{{ g.auth_account_id }}"{% endif %}>
-      <nav class="breadcrumbs" aria-label="Breadcrumb">
-        <a href="{{ url_for('admin.dashboard' if admin_layout else 'workspace.' ~ g.identity.workspace) }}">Workspace</a>
-        {% block crumbs %}{% endblock %}
-      </nav>
+      <div class="workspace-heading">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="{{ url_for('admin.dashboard' if admin_layout else 'workspace.' ~ g.identity.workspace) }}">Workspace</a>
+          {% block crumbs %}{% endblock %}
+        </nav>
+        {% if g.get('auth_account_id') %}
+        <div data-live="notification-summary" data-summary-url="{{ url_for('workspace.notification_summary') }}">
+          {% set unread = unread_count() %}
+          <a class="notification-link" href="{{ url_for('workspace.notification_inbox') }}"{% if request.endpoint == 'workspace.notification_inbox' %} aria-current="page"{% endif %}>
+            Notifications <span data-unread aria-label="{{ unread }} unread"{% if not unread %} hidden{% endif %}>{{ unread }}</span>
+          </a>
+        </div>
+        {% endif %}
+      </div>
       {% for category, message in get_flashed_messages(with_categories=true) %}
         <p class="notice {{ category }}" role="{{ 'alert' if category == 'danger' else 'status' }}">{{ message }}</p>
       {% endfor %}

@@ -16,7 +16,7 @@ from jsrec_form.config import load_config
 from jsrec_form.extensions import db
 from jsrec_form.models import (
     AcademicYear, Account, AccountSession, Application, AuthEvent, ClassAdvisorAssignment, ClassEnrollment,
-    ClassFolder, Department, DepartmentHod, Faculty, MentorAssignment, MentorGroup, Section, Semester,
+    ClassFolder, Department, DepartmentHod, Faculty, MentorAssignment, MentorGroup, Notification, Section, Semester,
     SemesterPdfEvent, SemesterSheet, Student, StudentAcademicYear, YearLevel,
 )
 from jsrec_form.signatures import read_signature
@@ -215,6 +215,19 @@ def test_production_fines_through_signed_download_and_revocation(institution):
         application = db.session.scalar(select(Application))
         identifier, sheet_id, folder_id = application.id, application.sheet_id, application.class_folder_id
         term_id = application.sheet.semester_id
+        mentor_notice = db.session.scalar(select(Notification.id).where(
+            Notification.application_id == identifier, Notification.stage == "mentor",
+        ))
+    inbox = "/workspace/notifications"
+    assert b"ready for your review" in staff.get(inbox + "?status=unread").data
+    assert b"ready for your review" not in hod.get(inbox).data
+    assert b"ready for your review" not in student.get(inbox).data
+    assert post(student, f"{inbox}/{mentor_notice}", action="read").status_code == 404
+    assert staff.post(f"{inbox}/{mentor_notice}", data={"action": "read"}).status_code == 400
+    assert post(staff, f"{inbox}/{mentor_notice}", action="read").status_code == 303
+    assert b"ready for your review" not in staff.get(inbox + "?status=unread").data
+    assert post(staff, f"{inbox}/{mentor_notice}", action="unread").status_code == 303
+    assert b"ready for your review" in staff.get(inbox + "?status=unread").data
     detail = student.get(f"/workspace/student/applications/{identifier}")
     assert b"&lt;em&gt;text&lt;/em&gt;" in detail.data and b"<em>text</em>" not in detail.data
     assert "script-src 'self'" in detail.headers["Content-Security-Policy"]
@@ -266,6 +279,15 @@ def test_production_fines_through_signed_download_and_revocation(institution):
     assert {item.image.convert("RGBA").tobytes() for item in pdf.pages[1].images
             if item.image.size == (120, 35)} == expected_pixels
     assert post(staff, manage, action="disable", **edit).status_code == 303
+    response = student.get(inbox + "?status=unread")
+    assert response.headers["Cache-Control"] == "private, no-store"
+    for phrase in (b"fine was assigned", b"payment was verified", b"cleared an approval stage",
+                   b"received final approval", b"access was enabled", b"access was revoked"):
+        assert phrase in response.data
+    assert description.encode() not in response.data
+    assert post(student, inbox + "/read-all").status_code == 303
+    assert b"no unread notifications" in student.get(inbox + "?status=unread").data
+    assert b"ready for your review" in hod.get(inbox + "?status=unread").data
     assert student.get(download).status_code == 404
     with app.app_context():
         assert db.session.scalars(select(SemesterPdfEvent.action).order_by(SemesterPdfEvent.id)).all() == [

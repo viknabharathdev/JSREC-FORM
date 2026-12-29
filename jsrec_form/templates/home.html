@@ -3,8 +3,8 @@
 {% block body %}
 <main class="portal-entry" id="main-content">
   <section class="portal-entry-intro">
-    <h1>JSREC-FORM</h1>
-    <p>Student Leave and On-Duty semester records</p>
+    <h1>Leave and On-Duty Management</h1>
+    <p>Submit and review academic requests, track decisions, and access approved semester records through your college portal.</p>
   </section>
   <nav class="entry-grid" aria-label="Sign-in options">
     {% for role, label in portals.items() %}
@@ -18,6 +18,12 @@
       </a>
     {% endfor %}
   </nav>
-  {% if registration_enabled %}<p><a class="portal-text-link" href="{{ url_for('pages.signup') }}">Student Sign Up</a></p>{% endif %}
+  {% if registration_enabled %}
+  <section class="entry-registration">
+    <div><h2>New student account</h2><p>Have an invitation from the college office? Use it to register.</p></div>
+    <a class="portal-text-link" href="{{ url_for('pages.signup') }}">Student Sign Up</a>
+  </section>
+  {% endif %}
+  <footer class="entry-footer">Jai Shriram Engineering College (Autonomous) · Tirupur</footer>
 </main>
 {% endblock %}

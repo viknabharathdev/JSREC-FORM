@@ -241,6 +241,8 @@ def logout():
 
 
 def change_password(current, replacement):
+    from .notifications import for_account
+
     try:
         validate_password(replacement)
     except ValueError as error:
@@ -273,6 +275,7 @@ def change_password(current, replacement):
     token = create_session(account.id)
     clear_failed_attempts("password", str(account.id))
     audit("password_changed", role, account.id, network_key())
+    for_account(account.id, "password_changed")
     db.session.commit()
     set_session(token)
     return None, None
