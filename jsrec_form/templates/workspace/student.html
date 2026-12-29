@@ -1,4 +1,5 @@
 {% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import contact_form with context %}
 {% from "workspace/components.html" import sheets, fine_summary, approval_timeline with context %}
 {% set titles = {'dashboard':'Student dashboard', 'apply':'Apply Leave / OD', 'applications':'My Applications',
                  'payments':'Fines & Payments', 'semester':'Semester Record', 'profile':'Profile'} %}
@@ -147,6 +148,7 @@
     </dl>
     {% if g.auth_account_id is defined %}<a class="button secondary" href="{{ url_for('workspace.password_settings') }}">Change password</a>{% endif %}
   </section>
+    {{ contact_form(csrf) }}
 {% endif %}
 {% endif %}
 {% if available and student_page in ('dashboard', 'apply') %}

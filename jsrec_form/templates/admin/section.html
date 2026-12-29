@@ -43,7 +43,44 @@
   <button class="button secondary">Apply filters</button>
 </form>
 {% endif %}
-{% if settings is defined %}
+{% if invitations is defined %}
+  <form method="get" class="form-grid"><label>Student or register number<input name="q" type="search" maxlength="100" value="{{ request.args.get('q','') }}"></label><button class="button secondary">Search</button></form>
+  {% if fresh %}
+  <div class="staff-bento">
+    <form class="form-grid" method="post" action="{{ url_for('admin.issue_invitations') }}">
+      {{ csrf_field(csrf) }}<input type="hidden" name="mode" value="individual">
+      <label>Register number<input name="identifier" maxlength="48" required></label>
+      <button class="button secondary">Issue individual invitation</button>
+    </form>
+    <form class="form-grid" method="post" action="{{ url_for('admin.issue_invitations') }}">
+      {{ csrf_field(csrf) }}<input type="hidden" name="mode" value="class">
+      <label>Class<select name="folder_id" required><option value="">Choose class</option>
+      {% for identifier, label in classes %}<option value="{{ identifier }}">{{ label }}</option>{% endfor %}</select></label>
+      <button class="button secondary">Issue class invitations</button>
+    </form>
+  </div>
+  <form id="selected-invitations" method="post" action="{{ url_for('admin.issue_invitations') }}">
+    {{ csrf_field(csrf) }}<input type="hidden" name="mode" value="selected">
+  </form>
+  {% endif %}
+  <div class="table-responsive"><table class="table">
+    <thead><tr>{% if fresh %}<th scope="col">Select</th>{% endif %}<th scope="col">Student</th><th scope="col">Status</th><th scope="col">Expires</th>{% if fresh %}<th scope="col">Action</th>{% endif %}</tr></thead>
+    <tbody>{% for invitation in invitations.items %}
+      {% set state = invitation_state(invitation) %}
+      <tr>
+        {% if fresh %}<td>{% if state in ('not_issued','expired','revoked') %}<input type="checkbox" name="selected" form="selected-invitations" value="{{ invitation.student_id }}" aria-label="Select {{ invitation.student.registration_number }}">{% endif %}</td>{% endif %}
+        <td>{{ invitation.student.name }} · {{ invitation.student.registration_number }}</td>
+        <td><span class="badge-status">{{ state|replace("_", " ")|capitalize }}</span></td>
+        <td>{{ display_ist(invitation.expires_at) if invitation.expires_at else "—" }}</td>
+        {% if fresh %}<td>{% if state == "pending" %}<form method="post" action="{{ url_for('admin.revoke_invitation', student_id=invitation.student_id) }}">
+          {{ csrf_field(csrf) }}<button class="button secondary" aria-label="Revoke {{ invitation.student.registration_number }}">Revoke</button>
+        </form>{% endif %}</td>{% endif %}
+      </tr>
+    {% else %}<tr><td colspan="{{ 5 if fresh else 3 }}">No verified roster contacts match this view.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if fresh %}<button class="button primary" type="submit" form="selected-invitations">Issue selected invitations</button>{% endif %}
+  {{ pagination(invitations) }}
+{% elif settings is defined %}
   {% for key, label, value in settings %}
     {% if fresh %}
     <form class="form-grid" method="post" action="{{ url_for('admin.save_setting') }}">
@@ -67,7 +104,11 @@
         <form method="post" action="{{ url_for('admin.set_account_status', account_id=account.id) }}">
           {{ csrf_field(csrf) }}
           <button class="button secondary" name="state" value="{{ 'inactive' if account.active else 'active' }}" aria-label="{{ 'Deactivate' if account.active else 'Activate' }} {{ account.identifier }}">{{ 'Deactivate' if account.active else 'Activate' }}</button>
-        </form>{% elif account.role == "admin" %}Operator-managed{% else %}—{% endif %}</td></tr>
+        </form>
+        {% if account.active %}<form method="post" action="{{ url_for('admin.issue_account_recovery', account_id=account.id) }}">
+          {{ csrf_field(csrf) }}<button class="button secondary" aria-label="Issue recovery for {{ account.identifier }}">Issue recovery code</button>
+        </form>{% endif %}
+        {% elif account.role == "admin" %}Operator-managed{% else %}—{% endif %}</td></tr>
     {% else %}<tr><td colspan="4">No institutional accounts.</td></tr>{% endfor %}</tbody>
   </table></div>{{ pagination(accounts) }}
 {% elif events is defined %}

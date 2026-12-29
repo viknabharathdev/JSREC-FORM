@@ -153,6 +153,9 @@ def edit_record(kind, record_id):
                 if contact is None:
                     db.session.add(StudentRegistration(student_id=row.id, college_email=email))
                 elif contact.college_email != email:
+                    if contact.invitation_digest and not contact.consumed_at:
+                        contact.revoked_at = auth.utc_now()
+                        record_event("invitation_revoked", f"student:{row.id}", actor.id)
                     contact.college_email = email
                     contact.invitation_digest = None
                     contact.expires_at = None

@@ -26,6 +26,7 @@
         <button class="portal-button" type="submit">Sign in</button>
       </form>
       {% if role == 'student' and not demo %}<p><a href="{{ url_for('pages.signup') }}">Student Sign Up</a></p>{% endif %}
+      {% if not demo %}<p><a href="{{ url_for('pages.recover_account') }}">Account recovery</a></p>{% endif %}
     {% else %}
       <p>Sign-in is unavailable in this environment.</p>
     {% endif %}

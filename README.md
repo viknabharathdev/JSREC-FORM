@@ -76,7 +76,7 @@ Prepare a private UTF-8 CSV with the header `registration_number,name,college_em
 
 ## Student registration
 
-Issue an invitation with `flask --app jsrec_form accounts invite-student REGISTER_NUMBER` after reviewing the student's current enrollment and roster contact. Deliver the printed code privately to that verified college email. The code expires in 24 hours, and issuing a replacement invalidates the previous code. The student opens **Student Sign Up**, enters the code, confirms their roster details and sets a password. Successful verification activates the student account without touching assignments. Migration 0012 retains registration contacts and blocks downgrade when these records exist.
+Issue an invitation with `flask --app jsrec_form accounts invite-student REGISTER_NUMBER` after reviewing the student's current enrollment and roster contact. Deliver the printed code privately to that verified college email. The code expires in 24 hours, and issuing a replacement invalidates the previous code. The student opens **Student Sign Up** and verifies the code and college email. The site then shows the verified name, register number and enrollment before the student sets a password. Successful verification activates the student account without touching assignments. Migration 0012 retains registration contacts and blocks downgrade when these records exist.
 
 ## Institutional accounts
 
@@ -106,6 +106,12 @@ Run `flask --app jsrec_form accounts create-admin ADMIN_ID "Administrator name"`
 The Admin Portal shows institutional totals and current academic periods. Use its academic pages to configure departments, academic years, semesters, year levels, sections, classes, cohort numbers and roster records. Preview CSV uploads before committing them. Private drafts expire after 15 minutes and are scoped to the issuing administrator. Provision an inactive staff account in Account Management, then activate it once its role and assignment are verified. Re-enter the administrator password to change student or staff account status or save system settings. Deactivation revokes existing sessions. A cleared system setting restores its environment default. Type-specific allowances configured in the environment remain in effect. Migration 0013 adds administrative accounts, append-only audit records and policy overrides, with downgrade blocked once those records exist.
 
 Use the Assignments and HOD Management pages to preview transfers, promotions and reviewer changes before confirming. Current requests retain their saved reviewers. If an administrator explicitly resolves a pending review, the portal shows the current authorized replacement and records the previous assignment and reason. Requests with a fine at that stage stay with the reviewer who assigned it. Pausing a period closes it to new requests while preserving its records. Migration 0014 adds department archives and private roster review drafts.
+
+## Invitations and account recovery
+
+In Registration Invitations, confirm your identity before issuing codes for one student, selected verified students or a whole class. Copy the displayed codes privately and deliver each to its verified college email. Pending codes must be revoked before reissuing them in the portal. No email is sent by the application.
+
+Verify the account owner through the college’s authorized process before issuing a **recovery code** in Account Management. Administrators obtain codes from an authorized operator using `flask --app jsrec_form accounts issue-recovery ADMIN_ID`. The owner opens **Account recovery** from their sign-in screen. Each code expires after 30 minutes and is consumed on use. A successful recovery, password change or deactivation invalidates previous sessions as applicable. Optional phone numbers in Profile are contact details only. Migration 0015 stores invitation revocations, hashed recovery tokens and optional phone numbers.
 
 ## Manual fines and payment verification
 
@@ -172,3 +178,4 @@ Pillow 13.0.0 remains the latest compatible release at this checkpoint. Its open
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.
 | CP-013 | Institutional admin portal and scoped administrative access | Implemented |
 | CP-014 | Browser-based academic setup, roster imports, and assignment history | Implemented |
+| CP-015 | Verified signup, invitation management, and assisted account recovery | Implemented |

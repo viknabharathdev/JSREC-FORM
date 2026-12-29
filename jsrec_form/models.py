@@ -541,6 +541,7 @@ class StudentRegistration(db.Model):
     invitation_digest = db.Column(db.String(64), unique=True)
     expires_at = db.Column(db.DateTime)
     consumed_at = db.Column(db.DateTime)
+    revoked_at = db.Column(db.DateTime)
 
     student = db.relationship(Student)
     enrollment = db.relationship(ClassEnrollment)
@@ -578,3 +579,15 @@ class RosterImportDraft(db.Model):
     actor_id = db.Column(db.ForeignKey("account.id"), nullable=False, index=True)
     content = db.Column(db.Text().with_variant(MEDIUMTEXT(), "mysql"), nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False, index=True)
+
+
+
+class AccountRecovery(db.Model):
+    account_id = db.Column(db.ForeignKey("account.id"), primary_key=True)
+    digest = db.Column(db.String(64), nullable=False, unique=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+
+
+class AccountContact(db.Model):
+    account_id = db.Column(db.ForeignKey("account.id"), primary_key=True)
+    phone = db.Column(db.String(32), nullable=False)

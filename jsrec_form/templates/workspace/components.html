@@ -175,3 +175,16 @@
   </p>
 </div>
 {% endmacro %}
+
+
+{% macro contact_form(csrf) %}
+{% if g.auth_account_id is defined %}
+<section class="panel"><h2>Contact details</h2><p>Account status · Active</p>
+  <form class="decision-form" method="post" action="{{ url_for('workspace.contact_settings') }}">
+    {{ csrf_field(csrf) }}
+    <label>Phone number (optional)<input type="tel" name="phone" maxlength="32" value="{{ account_phone() }}" autocomplete="tel"></label>
+    <button class="button secondary">Save contact details</button>
+  </form>
+</section>
+{% endif %}
+{% endmacro %}

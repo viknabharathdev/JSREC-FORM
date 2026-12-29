@@ -1,4 +1,5 @@
 {% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import contact_form with context %}
 {% from "workspace/components.html" import field_options, csrf_field, folder_card %}
 {% set titles = {'dashboard':'Department dashboard','classes':'Class folders','students':'Student directory',
   'faculty':'Faculty assignments','unassigned':'Unassigned HOD reviews','profile':'HOD profile'} %}
@@ -95,6 +96,7 @@
     </dl><div class="actions"><a class="button secondary" href="{{ url_for('workspace.signature_settings') }}">Signature Settings</a>
       {% if g.auth_account_id is defined %}<a class="button secondary" href="{{ url_for('workspace.password_settings') }}">Change password</a>{% endif %}
     </div></section>
+    {{ contact_form(csrf) }}
   {% endif %}
 {% endif %}
 {% endblock %}

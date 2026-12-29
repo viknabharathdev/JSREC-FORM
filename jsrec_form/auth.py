@@ -14,7 +14,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .extensions import begin_write, db
-from .models import Account, AccountSession, Administrator, AuthEvent, AuthThrottle, Department, DepartmentHod, Faculty, Student
+from .models import Account, AccountRecovery, AccountSession, Administrator, AuthEvent, AuthThrottle, Department, DepartmentHod, Faculty, Student
 
 
 @dataclass(frozen=True)
@@ -126,6 +126,10 @@ def clear_failed_attempts(purpose, code):
 def token_digest():
     token = session.get("account_token", "")
     return hashlib.sha256(token.encode()).hexdigest() if SESSION_TOKEN.fullmatch(token) else None
+
+
+def invalidate_recovery(account_id):
+    db.session.execute(delete(AccountRecovery).where(AccountRecovery.account_id == account_id))
 
 
 def revoke_sessions(account_id):
@@ -265,6 +269,7 @@ def change_password(current, replacement):
         return "Your sign-in changed. Sign in again before changing your password.", None
     account.password_hash = new_hash
     revoke_sessions(account.id)
+    invalidate_recovery(account.id)
     token = create_session(account.id)
     clear_failed_attempts("password", str(account.id))
     audit("password_changed", role, account.id, network_key())

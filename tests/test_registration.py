@@ -146,4 +146,5 @@ def test_empty_catalog_and_authorized_setup(monkeypatch):
     assert app.test_cli_runner().invoke(args=["academic", "add", "department", "BIO", "Biotechnology"]).exit_code == 0
     for kind, values in (("year", ["2026", "2026-01-01", "2027-01-01"]), ("level", ["First year"]), ("section", ["A"])):
         assert app.test_cli_runner().invoke(args=["academic", "add", kind, *values]).exit_code == 0
-    assert b"Biotechnology" in client.get("/student/signup").data
+    assert b"Verify invitation" in client.get("/student/signup").data
+    assert b"Biotechnology" not in client.get("/student/signup").data

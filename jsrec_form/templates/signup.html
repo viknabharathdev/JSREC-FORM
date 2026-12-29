@@ -1,44 +1,50 @@
 {% extends "base.html" %}
 {% block title %}Student Sign Up · JSREC-FORM{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+<script src="{{ url_for('static', filename='portal.js') }}" defer></script>
+{% endblock %}
 {% block body %}
 <main class="portal-login" id="main-content">
   <a class="portal-back" href="{{ url_for('pages.login', role='student') }}">← Student login</a>
   <section class="portal-login-card">
     <h1>Student Sign Up</h1>
-    <p>Use the invitation from the college office and enter your details as they appear on the roster.</p>
     {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
-    {% if fields|rejectattr('2')|list %}
-    <p role="status">Registration will open when the college office configures the academic roster.</p>
-    {% else %}
+    {% if contact %}
+    <h2>Verified student details</h2>
+    <dl class="profile-grid">
+      <div><dt>Name</dt><dd>{{ contact.student.name }}</dd></div>
+      <div><dt>Register number</dt><dd>{{ contact.student.registration_number }}</dd></div>
+      <div><dt>Department</dt><dd>{{ folder.department.name }}</dd></div>
+      <div><dt>Academic year</dt><dd>{{ folder.academic_year.name }}</dd></div>
+      <div><dt>Year and section</dt><dd>{{ folder.year_level.name }} · {{ folder.section.name }}</dd></div>
+    </dl>
     <form class="portal-login-form" method="post">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <label for="name">Full name</label>
-      <input name="name" id="name" maxlength="160" autocomplete="name" value="{{ request.form.get('name', '')[:160] }}" required>
-      <label for="identifier">Register number</label>
-      <input name="identifier" id="identifier" maxlength="48" autocomplete="username" value="{{ request.form.get('identifier', '')[:48] }}" required>
-      <label for="email">College email</label>
-      <input type="email" name="email" id="email" maxlength="254" autocomplete="email" value="{{ request.form.get('email', '')[:254] }}" required>
-      <div class="signup-placement">
-        {% for field, label, choices in fields %}
-        <label>{{ label }}
-          <select name="{{ field }}" required>
-            <option value="">Select {{ label|lower }}</option>
-            {% for item in choices %}
-            <option value="{{ item.id }}"{% if request.form.get(field) == item.id|string %} selected{% endif %}>{{ item.name }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        {% endfor %}
-      </div>
-      <label for="invitation">Invitation code</label>
-      <input name="invitation" id="invitation" maxlength="43" autocomplete="off" spellcheck="false" required>
+      <input type="hidden" name="phase" value="register">
       <label for="password">Password</label>
-      <input type="password" name="password" id="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+      <div class="password-field">
+        <input type="password" name="password" id="password" autocomplete="new-password" minlength="12" maxlength="256" aria-describedby="password-feedback" required>
+        <button type="button" data-password-toggle aria-controls="password" hidden>Show password</button>
+      </div>
+      <p id="password-feedback" class="portal-muted" data-password-strength role="status">Use at least 12 characters. A long, unique passphrase is a good choice.</p>
       <label for="confirmation">Confirm password</label>
       <input type="password" name="confirmation" id="confirmation" autocomplete="new-password" minlength="12" maxlength="256" required>
       <button class="portal-button" type="submit">Create student account</button>
     </form>
+    {% elif configured %}
+    <p>Enter the invitation issued by the college office and the college email on your verified roster entry.</p>
+    <form class="portal-login-form" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="phase" value="verify">
+      <label for="email">College email</label>
+      <input type="email" name="email" id="email" maxlength="254" autocomplete="email" required>
+      <label for="invitation">Invitation code</label>
+      <input name="invitation" id="invitation" maxlength="43" autocomplete="off" spellcheck="false" required>
+      <button class="portal-button" type="submit">Verify invitation</button>
+    </form>
+    {% else %}
+    <p role="status">Registration will open when the college office configures the academic roster.</p>
     {% endif %}
   </section>
 </main>

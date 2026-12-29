@@ -1,9 +1,11 @@
-from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, url_for
+from datetime import datetime, timezone
+
+from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, session, url_for
 from sqlalchemy import select
 
-from . import auth, demo, registration
+from . import auth, demo, recovery, registration
 from .extensions import db
-from .models import AcademicYear, Department, DepartmentArchive, Section, YearLevel
+from .models import AcademicYear, Department, Section, YearLevel
 
 
 pages = Blueprint("pages", __name__)
@@ -54,6 +56,16 @@ def health():
     return {"status": "ok"}
 
 
+def limited_response(retry, purpose):
+    return f"{purpose} temporarily unavailable. Try again later.", 429, {"Retry-After": str(retry)}
+
+
+def signup_claim():
+    claim = session.get("signup_claim")
+    now = int(datetime.now(timezone.utc).timestamp())
+    return claim["digest"] if claim and now < claim["expires"] else None
+
+
 @pages.route("/student/signup", methods=["GET", "POST"])
 def signup():
     if not auth.enabled():
@@ -62,12 +74,28 @@ def signup():
     status = 200
     if request.method == "POST":
         auth.check_csrf()
+        phase = request.form.get("phase")
         identifier = auth.normalize_identifier(request.form.get("identifier", ""))
         retry = auth.rate_limited("register", identifier, "student")
         if retry:
-            return "Registration temporarily unavailable. Try again later.", 429, {"Retry-After": str(retry)}
+            return limited_response(retry, "Registration")
         try:
-            registration.register(request.form, identifier)
+            if phase == "verify":
+                session.pop("signup_claim", None)
+                digest = registration.verify_invitation(
+                    request.form.get("invitation", "").strip(), request.form.get("email", "")
+                )
+                session["signup_claim"] = {
+                    "digest": digest, "expires": int(datetime.now(timezone.utc).timestamp()) + 600,
+                }
+                return redirect(url_for("pages.signup"), code=303)
+            if phase == "register":
+                digest = signup_claim()
+                if not digest:
+                    raise ValueError(registration.INVALID_INVITATION)
+                registration.register(request.form, verified_digest=digest)
+            else:
+                registration.register(request.form, identifier)
         except ValueError as exc:
             db.session.rollback()
             auth.audit("registration_failed", "student", network=auth.network_key())
@@ -75,13 +103,45 @@ def signup():
             error = str(exc)
             status = 422
         else:
+            session.pop("signup_claim", None)
             flash("Your account is active. Sign in with your register number and password.", "success")
             return redirect(url_for("pages.login", role="student"), code=303)
-    fields = [
-        (field, label, db.session.scalars(select(model).where(
-            ~Department.id.in_(select(DepartmentArchive.department_id)) if model is Department else True
-        ).order_by(model.name)).all())
-        for field, label, model in zip(registration.PLACEMENT, ("Department", "Academic year", "Year level", "Section"),
-                                       (Department, AcademicYear, YearLevel, Section), strict=True)
-    ]
-    return render_template("signup.html", csrf=auth.csrf_token(), fields=fields, error=error), status
+
+    contact = folder = None
+    digest = signup_claim()
+    if digest:
+        try:
+            contact, enrollment = registration.verified_contact(digest)
+            folder = enrollment.class_folder
+        except ValueError:
+            session.pop("signup_claim", None)
+    configured = all(db.session.scalar(select(model.id).limit(1)) is not None
+                     for model in (Department, AcademicYear, Section, YearLevel))
+    return render_template("signup.html", csrf=auth.csrf_token(), contact=contact, folder=folder,
+                           configured=configured, error=error), status
+
+
+@pages.route("/account/recover", methods=["GET", "POST"])
+def recover_account():
+    if not auth.enabled():
+        abort(404)
+    error = None
+    if request.method == "POST":
+        auth.check_csrf()
+        identifier = auth.normalize_identifier(request.form.get("identifier", ""))
+        retry = auth.rate_limited("recovery", identifier, "account")
+        if retry:
+            return limited_response(retry, "Recovery")
+        try:
+            role = recovery.recover(identifier, request.form.get("code", "").strip(),
+                                    request.form.get("password", ""), request.form.get("confirmation", ""))
+        except ValueError as exc:
+            db.session.rollback()
+            auth.audit("recovery_failed", "account", network=auth.network_key())
+            db.session.commit()
+            error = str(exc)
+        else:
+            session.clear()
+            flash("Password changed. Sign in with your new password.", "success")
+            return redirect(url_for("pages.login", role=role), code=303)
+    return render_template("recovery.html", csrf=auth.csrf_token(), error=error), 422 if error else 200

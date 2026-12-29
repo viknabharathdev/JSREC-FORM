@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
+import re
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, session, url_for
 from sqlalchemy import func, or_, select
@@ -15,7 +16,7 @@ from .extensions import begin_write, db
 from .fines import FineConflict, FineError, assign_fine, record_payment, stage_fine, unresolved_fine, verify_payment
 from .institutional import policy
 from .models import (
-    AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive,
+    Account, AccountContact, AccountSession, AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive,
     DepartmentHod, Faculty, Fine, HodAssignmentResolution,
     MentorAssignment, MentorGroup, PaymentDeclaration, Section, Semester, SemesterPdfEvent, SemesterSheet,
     SignatureVersion, Student, StudentAcademicYear, YearLevel,
@@ -53,7 +54,7 @@ def load_identity():
             return redirect(url_for("pages.home"))
         abort(401)
     if identity.workspace == "admin" and request.endpoint not in {
-        "workspace.index", "workspace.logout", "workspace.password_settings"
+        "workspace.index", "workspace.logout", "workspace.password_settings", "workspace.contact_settings"
     }:
         abort(404)
     g.identity = identity
@@ -99,6 +100,44 @@ def password_settings():
     if retry:
         return render_template("workspace/password.html", error=error), 429, {"Retry-After": str(retry)}
     return render_template("workspace/password.html", error=error), 422 if error else 200
+
+
+def account_phone():
+    if not g.get("auth_account_id"):
+        return ""
+    contact = db.session.get(AccountContact, g.auth_account_id)
+    return contact.phone if contact else ""
+
+
+@workspace.post("/account/contact")
+def contact_settings():
+    if not auth.enabled() or not g.get("auth_account_id"):
+        abort(404)
+    role = g.identity.workspace
+    endpoint = "admin.profile" if role == "admin" else f"workspace.{role}_section"
+    values = {} if role == "admin" else {"page": "profile"}
+    number = request.form.get("phone", "").strip()
+    if number and (not re.fullmatch(r"\+?[0-9][0-9 ()-]{3,30}[0-9]", number)
+                   or not 5 <= sum(char.isdigit() for char in number) <= 20):
+        return result(endpoint, "Enter a valid contact phone number.", "danger", **values)
+    begin_write()
+    account = db.session.scalar(select(Account).join(AccountSession).where(
+        Account.id == g.auth_account_id, Account.active.is_(True),
+        AccountSession.token_digest == auth.token_digest(), AccountSession.revoked_at.is_(None),
+        AccountSession.expires_at > auth.utc_now(),
+    ).with_for_update())
+    if not account:
+        abort(403)
+    contact = db.session.get(AccountContact, account.id, with_for_update=True)
+    if number and contact:
+        contact.phone = number
+    elif number:
+        db.session.add(AccountContact(account_id=account.id, phone=number))
+    elif contact:
+        db.session.delete(contact)
+    auth.audit("contact_updated", role, account.id, auth.network_key())
+    db.session.commit()
+    return result(endpoint, "Contact details saved.", **values)
 
 
 @workspace.get("/")

@@ -1,4 +1,5 @@
 {% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import contact_form with context %}
 {% from "workspace/components.html" import csrf_field %}
 {% block page_title %}{{ "Confirm identity" if confirm else "Administrator profile" }}{% endblock %}
 {% block workspace %}
@@ -25,4 +26,5 @@
   </div>
 {% endif %}
 </section>
+{% if not confirm %}{{ contact_form(csrf) }}{% endif %}
 {% endblock %}

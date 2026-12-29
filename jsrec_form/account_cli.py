@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash
 
-from .auth import audit, enabled, normalize_identifier, revoke_sessions, validate_password
+from .auth import audit, enabled, invalidate_recovery, normalize_identifier, revoke_sessions, validate_password
 from .extensions import begin_write, db
 from .institutional import record_event
 from .models import Account, Department, DepartmentHod, Faculty, Student
@@ -111,6 +111,7 @@ def set_active(identifier, state):
     if account.active != active:
         account.active = active
         revoke_sessions(account.id)
+        invalidate_recovery(account.id)
         audit("activated" if active else "deactivated", account.role, account.id)
         record_event("account_activated" if active else "account_deactivated", f"account:{account.id}")
     db.session.commit()
@@ -127,6 +128,8 @@ def reset_password(identifier):
     account = locked_account(code)
     account.password_hash = password_hash
     revoke_sessions(account.id)
+    invalidate_recovery(account.id)
+    record_event("password_reset", f"account:{account.id}")
     audit("password_reset", account.role, account.id)
     db.session.commit()
     click.echo("Password reset. Existing sessions were revoked.")
@@ -170,3 +173,22 @@ def create_admin(identifier, name, scope):
         db.session.rollback()
         raise click.ClickException("An account already exists for that identifier.") from None
     click.echo("Administrator created. Activate it after verifying the operator's authorization.")
+
+
+
+@accounts.command("issue-recovery")
+@click.argument("identifier")
+def issue_recovery(identifier):
+    """Print one expiring recovery code after operator identity verification."""
+    from .recovery import stage_recovery
+
+    code = identifier_or_error(identifier)
+    begin_write()
+    account = locked_account(code)
+    try:
+        token = stage_recovery(account)
+    except ValueError as error:
+        raise click.ClickException(str(error)) from None
+    db.session.commit()
+    click.echo("Deliver privately after verifying the account owner. Expires in 30 minutes.")
+    click.echo(token)

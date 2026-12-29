@@ -93,3 +93,14 @@ if (liveRegions?.length) {
   });
   schedule();
 }
+
+const passwordFeedback = document.querySelector('[data-password-strength]');
+if (passwordFeedback) {
+  const field = document.querySelector('[name="password"]');
+  field.addEventListener('input', () => {
+    const value = field.value;
+    passwordFeedback.textContent = value.length < 12
+      ? `Use at least 12 characters. ${12 - value.length} more needed.`
+      : (value.length >= 18 ? 'Long passphrase. Keep it unique to this account.' : 'Minimum length met. A longer passphrase is harder to guess.');
+  });
+}

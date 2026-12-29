@@ -174,6 +174,7 @@ def set_account_status(account_id):
     if account.active != active:
         account.active = active
         auth.revoke_sessions(account.id)
+        auth.invalidate_recovery(account.id)
         action = "activated" if active else "deactivated"
         record_event("account_" + action, f"account:{account.id}", actor.id)
         auth.audit(action, account.role, account.id)
@@ -237,7 +238,18 @@ def section(section):
     context = dict(section=section, title=title, fresh=fresh_confirmation(),
                    create=CREATE.get(section, ()), titles=TITLES, today=datetime.now(COLLEGE_TIME).date())
 
-    if section == "settings":
+    if section == "invitations":
+        from .admin_academics import options
+        from .registration import invitation_state
+
+        term = request.args.get("q", "").strip()[:100]
+        statement = select(StudentRegistration).join(StudentRegistration.student)
+        if term:
+            statement = statement.where(Student.registration_number.icontains(term, autoescape=True)
+                                        | Student.name.icontains(term, autoescape=True))
+        page = db.paginate(statement.order_by(Student.registration_number), per_page=30, max_per_page=30)
+        context.update(invitations=page, classes=options(ClassFolder), invitation_state=invitation_state)
+    elif section == "settings":
         context["settings"] = [(key, label, policy(key)) for key, label in SETTINGS.items()]
     elif section == "accounts":
         statement = select(Account)
