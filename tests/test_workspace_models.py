@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 import pytest
 from flask_migrate import downgrade, upgrade
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from jsrec_form import create_app
@@ -209,3 +209,14 @@ def test_migration_reverses_and_reapplies(database):
     assert inspect(db.engine).get_table_names() == ["alembic_version"]
     upgrade()
     assert inspect(db.engine).has_table("semester_sheet")
+
+
+def test_migration_keeps_academic_history(database, workspace):
+    folder, _, _ = workspace
+    folder_id = folder.id
+    database.rollback()
+    with pytest.raises(SystemExit) as blocked:
+        downgrade(revision="base")
+    assert blocked.value.code == 1
+    assert database.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0001"
+    assert database.get(ClassFolder, folder_id).name == "Computing"

@@ -204,6 +204,10 @@ def upgrade():
 
 
 def downgrade():
+    connection = op.get_bind()
+    for table in ("student", "faculty", "academic_year", "department", "year_level", "section"):
+        if connection.execute(sa.text(f"SELECT id FROM {table} LIMIT 1")).first():
+            raise RuntimeError("Cannot remove the workspace schema while academic records exist.")
     op.drop_table('semester_sheet')
     op.drop_table('mentor_assignment')
     op.drop_table('class_enrollment')

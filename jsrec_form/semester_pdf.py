@@ -124,10 +124,17 @@ def _draw(canvas, value, x, top, size, *, centered=False):
     runs = _shaped_runs(value, size)
     if centered:
         x -= sum(width for _, _, width in runs) / 2
+    shaped = any(isinstance(text, ShapedStr) for _, text, _ in runs)
+    if shaped:
+        # Shaping can use private glyph codes. Keep the original text for PDF readers and copy/paste.
+        source = unicodedata.normalize("NFC", value).encode("utf-16-be").hex()
+        canvas.addLiteral(f"/Span << /ActualText <FEFF{source}> >> BDC")
     for font, text, width in runs:
         canvas.setFont(font, size)
         canvas.drawString(x, PAGE_SIZE[1] - top, text)
         x += width
+    if shaped:
+        canvas.addLiteral("EMC")
 
 
 def _fixed(canvas, value, x, top, size, *, centered=False, bold=False):

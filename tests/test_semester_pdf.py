@@ -1,6 +1,8 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
+from threading import Event
 
 import pytest
 from flask_migrate import downgrade, upgrade
@@ -81,6 +83,11 @@ def test_empty_official_sheet_keeps_both_vector_pages_and_dynamic_fields(build_a
         assert "Zoë Núñez" in values and "Semester 6" in values and "Section Delta" in values
         assert "NON-FINAL SYNTHETIC PREVIEW" in values
         assert "INCOMPLETE" not in values
+        assert any(
+            operator == b"BDC" and isinstance(operands[1], dict)
+            and operands[1].get("/ActualText") == "Zoë Núñez மாணவி"
+            for operands, operator in page.get_contents().operations
+        )
 
 
 def test_signed_rows_use_saved_images_and_actual_ist_dates(seeded, monkeypatch):
@@ -205,6 +212,39 @@ def test_advisor_pdf_permissions_are_scoped_audited_and_revocable(unsigned_seede
     assert app.test_cli_runner().invoke(args=["db", "downgrade", "0009"]).exit_code != 0
 
 
+def test_revocation_is_rechecked_after_rendering_has_started(unsigned_seeded, monkeypatch):
+    app, student, _, folder_id = unsigned_seeded
+    advisor = app.test_client()
+    switch(advisor, "faculty")
+    own = sheet_id(app)
+    with app.app_context():
+        semester = db.session.get(SemesterSheet, own).semester_id
+    manage = f"/workspace/classes/{folder_id}/pdf-permissions"
+    options = dict(semester=semester, sheet_id=own, scope="selected", confirm="yes")
+    assert post(advisor, manage, action="enable", **options).status_code == 303
+
+    starting, released = Event(), Event()
+
+    def render(document, **options):
+        starting.set()
+        assert released.wait(10)
+        return generate_semester_pdf(document, **options)
+
+    monkeypatch.setattr("jsrec_form.workspaces.generate_semester_pdf", render)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        request = executor.submit(student.get, f"/workspace/semester-sheets/{own}/download")
+        try:
+            assert starting.wait(10)
+            assert post(advisor, manage, action="disable", **options).status_code == 303
+        finally:
+            released.set()
+        assert request.result(timeout=10).status_code == 404
+    with app.app_context():
+        assert db.session.scalars(select(SemesterPdfEvent.action).order_by(SemesterPdfEvent.id)).all() == [
+            "enable", "disable",
+        ]
+
+
 def test_separate_allowances_and_continuation_keep_all_rows(unsigned_seeded):
     app, client, _, _ = unsigned_seeded
     app.config["SEMESTER_TYPE_ALLOWANCES"] = {"leave": 8, "od": 7}
@@ -226,7 +266,8 @@ def test_separate_allowances_and_continuation_keep_all_rows(unsigned_seeded):
     assert all(remainder.count("NON-FINAL SYNTHETIC PREVIEW") >= 1 for remainder in (leave_more, od_more))
     for kind, joined in (("leave", leave + leave_more), ("od", od + od_more)):
         assert all(joined.count(f"Synthetic {kind} marker-{i:02d}") == 1 for i in range(7))
-    assert "\n7\n" in leave_more and "\n8\n" in leave_more
+    serials = {line.split()[0] for line in leave_more.splitlines() if line.strip()}
+    assert {"7", "8"} <= serials
 
 
 def test_allowance_config_keeps_combined_default(monkeypatch):

@@ -1,4 +1,4 @@
-"""Private, versioned signature images for synthetic reviewers."""
+"""Private, versioned signature images for authorized reviewers."""
 from datetime import datetime, timezone
 from hashlib import sha256
 from io import BytesIO

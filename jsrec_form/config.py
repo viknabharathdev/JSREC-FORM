@@ -40,6 +40,9 @@ def load_config():
     network_attempts = int(os.getenv("JSREC_AUTH_NETWORK_ATTEMPTS", "120"))
     if not 10 <= network_attempts <= 10000:
         raise ValueError("JSREC_AUTH_NETWORK_ATTEMPTS must be between 10 and 10000.")
+    trusted_hops = int(os.getenv("JSREC_TRUSTED_PROXY_HOPS", "0"))
+    if not 0 <= trusted_hops <= 5:
+        raise ValueError("JSREC_TRUSTED_PROXY_HOPS must be between 0 and 5.")
     if testing:
         database_url = "sqlite:///:memory:"
     elif demo:
@@ -66,6 +69,7 @@ def load_config():
         "AUTH_ENABLED": auth_enabled,
         "AUTH_SESSION_MINUTES": session_minutes,
         "AUTH_NETWORK_ATTEMPTS": network_attempts,
+        "TRUSTED_PROXY_HOPS": trusted_hops,
         "SQLALCHEMY_DATABASE_URI": database_url,
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,
     }

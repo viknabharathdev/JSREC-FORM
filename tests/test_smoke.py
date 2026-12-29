@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy import text
 
 from jsrec_form import create_app
+from jsrec_form.config import load_config
 from jsrec_form.extensions import db
 
 
@@ -31,8 +32,8 @@ def test_health_reports_application_status(app):
 def test_testing_configuration_initializes_extensions(app):
     assert app.testing
     assert app.extensions["migrate"].db is db
+    assert load_config()["SQLALCHEMY_DATABASE_URI"] == "sqlite:///:memory:"
     with app.app_context():
-        assert db.engine.url.get_backend_name() == "sqlite"
         assert db.session.execute(text("SELECT 1")).scalar_one() == 1
 
 

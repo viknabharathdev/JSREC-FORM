@@ -3,6 +3,7 @@ from secrets import token_urlsafe
 
 from flask import Flask, request
 from sqlalchemy import event
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash
 
 from . import models  # noqa: F401  (register model metadata for Flask-Migrate)
@@ -21,6 +22,7 @@ def _enable_sqlite_foreign_keys(connection, _record):
 def create_app():
     app = Flask(__name__)
     app.config.update(load_config())
+    app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     if app.config["DEMO_ENABLED"]:
@@ -31,6 +33,8 @@ def create_app():
         app.config["SESSION_REFRESH_EACH_REQUEST"] = False
     if app.config["ENVIRONMENT"] == "production":
         app.config.update(SESSION_COOKIE_NAME="__Host-jsrec", SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True)
+    if hops := app.config["TRUSTED_PROXY_HOPS"]:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=0, x_port=0, x_prefix=0)
     db.init_app(app)
     with app.app_context():
         if db.engine.dialect.name == "sqlite":
@@ -43,9 +47,18 @@ def create_app():
     app.cli.add_command(accounts)
 
     @app.after_request
-    def private_pages(response):
+    def secure_response(response):
         if request.blueprint == "workspace" or request.endpoint == "pages.login":
             response.headers["Cache-Control"] = "private, no-store"
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if response.mimetype == "text/html":
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                "base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"
+            )
+            response.headers["Referrer-Policy"] = "same-origin"
+        if app.config["ENVIRONMENT"] == "production" and request.is_secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     return app

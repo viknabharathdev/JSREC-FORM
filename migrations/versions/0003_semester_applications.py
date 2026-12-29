@@ -39,4 +39,6 @@ def upgrade():
 
 
 def downgrade():
+    if op.get_bind().execute(sa.text("SELECT id FROM application LIMIT 1")).first():
+        raise RuntimeError("Cannot downgrade while semester applications exist.")
     op.drop_table("application")

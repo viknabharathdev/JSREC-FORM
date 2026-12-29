@@ -1,8 +1,11 @@
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
+from io import BytesIO
 from secrets import token_urlsafe
 
 import pytest
 from flask_migrate import upgrade
+from PIL import Image
+from pypdf import PdfReader
 from sqlalchemy import URL, select, update
 from werkzeug.security import check_password_hash
 
@@ -14,9 +17,11 @@ from jsrec_form.extensions import db
 from jsrec_form.models import (
     AcademicYear, Account, AccountSession, Application, AuthEvent, ClassAdvisorAssignment, ClassEnrollment,
     ClassFolder, Department, DepartmentHod, Faculty, MentorAssignment, MentorGroup, Section, Semester,
-    SemesterSheet, Student, StudentAcademicYear, YearLevel,
+    SemesterPdfEvent, SemesterSheet, Student, StudentAcademicYear, YearLevel,
 )
+from jsrec_form.signatures import read_signature
 from test_approvals import decide, post, upload_signature
+from test_fines import assign, current_fine, declare, verify
 
 
 @pytest.fixture
@@ -30,7 +35,7 @@ def institution(monkeypatch, tmp_path):
     app.config["SIGNATURE_DIRECTORY"] = tmp_path / "signatures"
     with app.app_context():
         upgrade()
-        today = utc_now().astimezone(COLLEGE_TIME).date()
+        today = utc_now().replace(tzinfo=timezone.utc).astimezone(COLLEGE_TIME).date()
         starts, ends = today - timedelta(days=30), today + timedelta(days=30)
         year = AcademicYear(name="Synthetic institutional period", starts_on=starts, ends_on=ends)
         semester = Semester(academic_year=year, name="Semester 1", starts_on=starts, ends_on=ends)
@@ -191,3 +196,78 @@ def test_production_requires_a_secret(monkeypatch):
     monkeypatch.delenv("SECRET_KEY", raising=False)
     with pytest.raises(ValueError, match="Production requires"):
         load_config()
+
+
+def test_production_fines_through_signed_download_and_revocation(institution):
+    app, passwords = institution
+    student, staff, hod = [app.test_client() for _ in range(3)]
+    for browser, role, code in ((student, "student", "REG-999"), (staff, "faculty", "STAFF-901"),
+                                (hod, "hod", "STAFF-902")):
+        unlock(app, code)
+        assert sign_in(browser, role, code, passwords[code]).status_code == 303
+    assert upload_signature(staff, color="navy").status_code == 303
+    assert upload_signature(hod, color="black").status_code == 303
+    day = date.today().isoformat()
+    description = "Project workshop — மாணவி <em>text</em>"
+    assert post(student, "/workspace/student/applications/od", from_date=day, to_date=day,
+                description=description, mentor_informed="yes", advisor_informed="yes").status_code == 303
+    with app.app_context():
+        application = db.session.scalar(select(Application))
+        identifier, sheet_id, folder_id = application.id, application.sheet_id, application.class_folder_id
+        term_id = application.sheet.semester_id
+    detail = student.get(f"/workspace/student/applications/{identifier}")
+    assert b"&lt;em&gt;text&lt;/em&gt;" in detail.data and b"<em>text</em>" not in detail.data
+    assert "script-src 'self'" in detail.headers["Content-Security-Policy"]
+    assert detail.headers["Cache-Control"] == "private, no-store"
+    assert decide(hod, "hod", identifier).status_code == 409
+    assert decide(staff, "advisor", identifier).status_code == 409
+    for stage, amount in (("mentor", "75.00"), ("advisor", "100.00")):
+        assert assign(staff, identifier, stage, amount=amount).status_code == 303
+        fine_id, _ = current_fine(app, stage)
+        assert decide(staff, stage, identifier).status_code == 409
+        assert declare(student, fine_id).status_code == 303
+        _, declaration_id = current_fine(app, stage)
+        assert verify(staff, stage, fine_id, declaration_id).status_code == 303
+        with app.app_context():
+            assert db.session.get(Application, identifier).decision_at(stage) is None
+        assert decide(staff, stage, identifier).status_code == 303
+        assert upload_signature(staff, color="orange" if stage == "mentor" else "green").status_code == 303
+    assert decide(hod, "hod", identifier).status_code == 303
+    assert upload_signature(hod, color="purple").status_code == 303
+
+    manage = f"/workspace/classes/{folder_id}/pdf-permissions"
+    download = f"/workspace/semester-sheets/{sheet_id}/download"
+    assert student.get(download).status_code == 404
+    assert post(hod, manage, semester=term_id, scope="class", action="enable", confirm="yes").status_code == 404
+    edit = dict(semester=term_id, scope="selected", sheet_id=sheet_id, confirm="yes")
+    assert post(staff, manage, action="enable", **edit).status_code == 303
+    response = student.get(download)
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "private, no-store"
+    pdf = PdfReader(BytesIO(response.data))
+    assert len(pdf.pages) == 2
+    leave, od = (page.extract_text() for page in pdf.pages)
+    assert "LEAVE DETAILS" in leave and "ON-DUTY DETAILS" in od
+    assert "JAI SHRIRAM ENGINEERING COLLEGE" in od and "REG-999" in od and "Test student" in od
+    assert "Project workshop" in od and any("\u0b80" <= letter <= "\u0bff" for letter in od)
+    assert "NON-FINAL" not in leave + od
+    with app.app_context():
+        saved = db.session.get(Application, identifier)
+        assert saved.status == "approved" and {fine.status for fine in saved.fines} == {"verified"}
+        assert len(saved.fines) == 2
+        days = [decision.decided_at.replace(tzinfo=timezone.utc).astimezone(COLLEGE_TIME).strftime("%d/%m/%Y")
+                for decision in saved.decisions]
+        images = [read_signature(decision.signature_version) for decision in saved.decisions]
+        assert len(set(images)) == 3
+    assert all(od.count(day) >= days.count(day) for day in days)
+    expected_pixels = set()
+    for image in images:
+        with Image.open(BytesIO(image)) as signature:
+            expected_pixels.add(signature.convert("RGBA").tobytes())
+    assert {item.image.convert("RGBA").tobytes() for item in pdf.pages[1].images
+            if item.image.size == (120, 35)} == expected_pixels
+    assert post(staff, manage, action="disable", **edit).status_code == 303
+    assert student.get(download).status_code == 404
+    with app.app_context():
+        assert db.session.scalars(select(SemesterPdfEvent.action).order_by(SemesterPdfEvent.id)).all() == [
+            "enable", "download", "disable",
+        ]

@@ -2,7 +2,11 @@
 {% from "workspace/components.html" import field_options, csrf_field, inbox_entries with context %}
 {% set item = folder or group %}
 {% block page_title %}{{ item.name }}{% endblock %}
-{% block crumbs %}{% if g.identity.workspace == 'faculty' %}<a href="{{ url_for('workspace.faculty_section', page='classes' if folder else 'mentees') }}">{{ 'Class folders' if folder else 'Mentee groups' }}</a>{% endif %}<span aria-current="page">{{ item.name }}</span>{% endblock %}
+{% block crumbs %}
+{% if g.identity.workspace == 'faculty' %}<a href="{{ url_for('workspace.faculty_section', page='classes' if folder else 'mentees') }}">{{ 'Class folders' if folder else 'Mentee groups' }}</a>
+{% elif folder %}<a href="{{ url_for('workspace.hod_section', page='classes') }}">Class folders</a>{% endif %}
+<span aria-current="page">{{ item.name }}</span>
+{% endblock %}
 {% block workspace %}
 <section class="page-intro">
   <div><h1>{{ item.name }}</h1>
@@ -39,7 +43,7 @@
     <form class="form-grid" method="post">
       {{ csrf_field(csrf) }}
       <label>Student name<input name="student_name" required maxlength="160"></label>
-      <label>Register number<input name="registration_number" required maxlength="48" placeholder="DEMO-106"></label>
+      <label>Register number<input name="registration_number" required maxlength="48"{% if g.auth_account_id is undefined %} placeholder="DEMO-106"{% endif %}></label>
       <button class="button primary" name="action" value="create_student">Create and enroll</button>
     </form>
   </details>

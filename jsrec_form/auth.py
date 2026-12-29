@@ -8,7 +8,7 @@ import re
 from secrets import compare_digest, token_urlsafe
 
 from flask import abort, current_app, g, request, session
-from sqlalchemy import case, select, update
+from sqlalchemy import case, delete, select, update
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -119,6 +119,10 @@ def rate_limited(purpose, code, role):
     return RATE_WINDOW - now % RATE_WINDOW if count > limit else None
 
 
+def clear_failed_attempts(purpose, code):
+    db.session.execute(delete(AuthThrottle).where(AuthThrottle.key == private_key(purpose + "-identifier", code)))
+
+
 def token_digest():
     token = session.get("account_token", "")
     return hashlib.sha256(token.encode()).hexdigest() if SESSION_TOKEN.fullmatch(token) else None
@@ -178,6 +182,7 @@ def authenticate(role, submitted_code, password):
         return False, None
     revoke_current_session()
     token = create_session(account.id)
+    clear_failed_attempts("login", code)
     audit("login", role, account.id, network_key())
     db.session.commit()
     set_session(token)
@@ -256,6 +261,7 @@ def change_password(current, replacement):
     account.password_hash = new_hash
     revoke_sessions(account.id)
     token = create_session(account.id)
+    clear_failed_attempts("password", str(account.id))
     audit("password_changed", role, account.id, network_key())
     db.session.commit()
     set_session(token)
