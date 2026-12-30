@@ -1,11 +1,11 @@
 # JSREC-FORM project instructions
 
-JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semester record system. The repository is `viknabharathdev/JSREC-FORM`. Use `main` as the base and `development/jsrec-form-v1` as the development branch.
+JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semester record system. The repository is `viknabharathdev/JSREC-FORM`. V2 development uses `development/jsrec-form-v2` based on the verified CP-020 commit on `development/jsrec-form-v1`. Preserve V1 for rollback and keep main untouched.
 
 ## Development rules
 
 - Read this file and the checkpoint status in README.md before making changes. Work only on the checkpoint the user authorized.
-- Use Python 3.11 or 3.12, Flask, Jinja2, HTML5, CSS3, Bootstrap 5, minimal vanilla JavaScript, MySQL, Flask-SQLAlchemy, Flask-Migrate, ReportLab, and Pytest. Keep one full-stack Flask application. Do not use React, Node.js, npm, separate frontend servers, external AI APIs, or microservices.
+- Use React 19, Vite, Tailwind CSS 4, JavaScript JSX and ES modules, React Router, Lucide React, Motion, Inter Variable, Node.js 24 LTS, Express 5, mysql2/promise, Zod, Helmet, and npm workspaces for V2. Serve the production frontend and API from one Express origin. Use V1 Flask and its regression suite as the parity reference during the port. Keep the V1 database, IDs, constraints, triggers, and historical files compatible. Verify forward-only changes on a restored synthetic MySQL 8.4 schema. Avoid concurrent V1 and V2 writers on a live database.
 - Preserve existing repository work. Inspect relevant files, reuse templates, functions, and services, and avoid unnecessary abstractions or regeneration. Keep tool output and explanations concise.
 - Maintain AGENTS.md and README.md as the only permanent guidance and checkpoint documentation. Add necessary source, tests, dependencies, and migrations. Avoid extra reports, screenshots, demos, assets, and temporary documents in the repository.
 - Never commit `.env`, real signatures, student records, credentials, or private documents. Use synthetic data and demo identities only in isolated tests.
@@ -19,7 +19,7 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 - Make the allowance configurable and default to six entries until the original semester template and college policy are confirmed.
 - Use `references/official-semester-template.pdf` for CP-008. Keep one document with the original two pages, Leave Details and On-Duty Details, and six rows on each. Preserve the college header and crest, department and academic year, register number, student name, year/section/semester, serial number, dates, reason or description, and three reviewer signature columns. Place actual authorized electronic signatures and approval dates in the corresponding cells. The six rows per type do not establish the allowance policy. The reference belongs outside the public static directory.
 - Preserve source PDF vector artwork and table geometry. Generate from one consistent record snapshot with historical signatures and IST approval dates. Use numbered continuation pages and explicitly referenced appendices when the original layout cannot fit all content. Mark every development PDF preview non-final.
-- Disable student PDF downloads by default. Enforce ownership and permission in Flask. Class advisors alone can enable or disable downloads for individuals or their entire assigned class. Mentors and HODs cannot grant downloads. Students download their own sheet, print it, and submit it physically to the advisor. Add bulk advisor export only if requested later.
+- Disable student PDF downloads by default. Enforce ownership and permission in the server API. Class advisors alone can enable or disable downloads for individuals or their entire assigned class. Mentors and HODs cannot grant downloads. Students download their own sheet, print it, and submit it physically to the advisor. Add bulk advisor export only if requested later.
 
 ## Roles, assignments, and approvals
 
@@ -53,7 +53,7 @@ Use a shared institutional header with the exact college name and management sys
 
 Organize administration around virtual Department → Academic Year → Semester → Year of Study → Class folders. Reuse the institution-wide calendar and retain stable record identities when renaming, reconciling, or archiving folders. Staff confirm an authorized department on first sign-in. Only an authorized administrator can grant or change that assignment.
 
-Use responsive Jinja2 and Bootstrap 5 with a clean Bento-style academic dashboard, consistent sidebar navigation, reusable components, accessible contrast and controls, straightforward approval and rejection actions, and status badges. Keep JavaScript and visual clutter minimal. Omit unnecessary landing pages, decorative animations, and filler content.
+Use the MNC Career Navigator design tokens and Bento component patterns as the reference for responsive V2 layouts. Keep the JSREC institutional identity, accessible light and dark themes, consistent sidebar navigation, reusable controls, and clear feedback. Retain the V1 Jinja2 and Bootstrap reference through parity verification.
 
 Reuse the shared form, feedback, table, and navigation styles across portals. Place validation messages by the affected controls and keep server-side validation authoritative. In semester forms, show the selected academic year's actual dates and use the folder's academic year when launched from the explorer. Treat period ends as exclusive and allow a semester to end at its academic year's exclusive boundary.
 

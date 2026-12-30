@@ -2,6 +2,31 @@
 
 Leave and On-Duty semester records for Jai Shriram Engineering College.
 
+## V2 migration and parity
+
+V2 development branches from verified V1 CP-020 at `65a0b023fd55398db04290adb31ed12f7e890c3b`. The V1 instructions below continue to describe the reference application. The React and Express workspaces replace its runtime only after integration and PDF parity. V2 development and verification use an isolated MySQL 8.4 restore.
+
+### CP-020.1 inventory and contracts
+
+The V1 Flask URL map has 76 route registrations and 99 method/path bindings. The application CLI includes four academic commands (`add`, `list`, `import-roster`, `initialize-departments`) and six account commands (`create`, `create-admin`, `invite-student`, `issue-recovery`, `reset-password`, `set-active`). Alembic owns revisions 0001–0018. On MySQL 8.4.13, a separate synthetic restore matched the source's 42 table counts, 199 column definitions, 147 index entries, 159 constraints, 17 trigger definitions, representative IDs, and two private signature files. Alembic reported no schema drift. V1 has 115 collected regression cases across the suites below.
+
+| V1 surface and owned data | V2 contract under `/api/v1` | Parity acceptance and V1 reference |
+| --- | --- | --- |
+| Four logins, staff department confirmation, profiles, contacts, signup, recovery, logout, administrator confirmation and provisioning. Accounts, admin scopes, sessions, throttles, contacts, invitations and recovery records | `auth`, `account`, `admin/accounts`, `admin/invitations` | Existing Werkzeug credentials, verified invitation expiry and single use, reset and revocation, confirmation timing, generic throttled failures, and no demo identities in production. `test_institutional_auth`, `test_registration`, `test_lifecycle`, `test_admin`, `test_demo_login`, `test_erp` |
+| Academic catalogs, departments, archive tables, cohort semester numbers, class and member profiles, previews and roster drafts, promotion, transfer and reviewer changes | `admin/explorer`, `admin/catalog`, `admin/roster`, `admin/assignments` | Idempotent setup and alias reconciliation; folder-scoped dates with exclusive end, atomic import, shared calendars and records, immutable reviewer history, and fresh admin confirmation for restricted writes. `test_erp`, `test_academic_admin`, `test_workspace_models` |
+| Student dashboard, shared semester records, Leave and OD, application details, signatures in the timeline, and offline payment | `student/dashboard`, `student/applications`, `student/fines`, `student/semesters` | Server-resolved student profile and current assignments, six combined entries and policy overrides, exact-date/duplicate checks, and ownership of every record. `test_applications`, `test_dashboards`, `test_fines`, `test_semester_pdf` |
+| Advisor class directories, mentor groups and exact cross-department lookup, department HOD directories, reviewer and payment inboxes, explicit HOD resolution | `faculty/classes`, `faculty/groups`, `hod`, `reviews/:stage`, `payments/:stage` | Date-effective assignments, department isolation, saved reviewer scope, separate mentor and advisor actions, terminal rejection, immutable decisions, independent fine holds and verification. `test_faculty_portal`, `test_workspace_models`, `test_approvals`, `test_fines`, `test_erp` |
+| Signature version storage, semester sheet preview, final download permissions and history | `signatures`, `semesters/:id/preview`, `semesters/:id/download`, `faculty/classes/:id/pdf-permissions` | Private files, size and format checks, locked active version, saved IST dates, bilingual approved output, immediate revocation, and audited student-only downloads. `test_signatures`, `test_semester_pdf`, `test_institutional_auth` |
+| Notifications, institutional and authentication audit, runtime policy and health | `notifications`, `admin/audit`, `admin/settings`, `ready` | Recipient-scoped notices, append-only audit, protected settings, restore readiness, triggers, indexes and benchmark at 100/1,000/5,000 students. `test_admin`, `test_lifecycle`, `test_institutional_auth`, `test_smoke` |
+
+Express routes validate requests and select server-side policy. Services own business transactions, repositories bind SQL parameters, and React only renders authorized results. Successful JSON responses use `{ data }`, paginated responses add `pagination`, and errors use `{ error: { code, message, fields? } }`. Use 401 for absent or invalid sessions, 403 for a forbidden workspace or security precondition, 404 for out-of-scope objects, 409 for stale or conflicting writes, 422 for invalid input, and 429 for throttling. Serve signatures and PDFs as private binary responses. The API treats date-only values as ISO calendar dates in IST and versioned event times as UTC.
+
+Use revocable database sessions and rotate the session on sign-in and credential changes. Verify existing Werkzeug scrypt and PBKDF2 with Node's standard primitives. Write current Werkzeug-compatible scrypt so V1 can still authenticate upgraded accounts on rollback. Each mutation checks CSRF, and privileged changes recheck the authenticated account and current assignments under lock. Lock the owning academic year for term changes, the semester sheet for submissions and permissions, the application for decisions and fines, and the affected profile or class for assignment replacement. Append audit, decision and notification rows in the transaction that changes their source record.
+
+Keep the `0018` schema and the V1 reference throughout acceptance. Any needed V2 DDL must be forward-only and tested on an isolated backup restore. Preserve the original template, signature files and digest checks. Copy the database snapshot and private images together for recovery, verify IDs and immutable triggers, and permit only one writer runtime per live database. A production cutover or rollback requires an operator-verified backup, stopped writers, and fresh sessions.
+
+UI reference checked at MNC Career Navigator revision `c42768eac476cbbae8bda22556f07900aba2860a`. Adapt the Bento grid and cards, typography, color tokens, editable form grids, navigation, and feedback patterns. Retain the JSREC artwork and institutional workflows.
+
 ## Local development
 
 Run these commands from the repository root with Python 3.12 or a supported Python 3.11 installation.
@@ -306,5 +331,7 @@ CP-018 verification covered 109 SQLite tests, the 108-test MySQL 8.4.13 suite, a
 | CP-018 | Final institutional integration, performance verification, and production configuration | Implemented |
 | CP-019 | Institutional folder explorer, department confirmation, and four-portal redesign | Implemented |
 | CP-020 | Shared portal forms, navigation, tables, and semester date feedback | Implemented |
+| CP-020.1 | V2 architecture, contracts, parity inventory, and synthetic restore | Verified |
+| CP-020.2–CP-020.9 | Express runtime, React portals, PDF parity, integration, and release | Pending |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.
