@@ -8,7 +8,7 @@ import { Activation, Home, LoginRoute, Recovery, StaffSetup } from './pages/acce
 import { AdminAccounts, AdminAssignments, AdminAudit, AdminExplorer, AdminHome, AdminInvitations, AdminLayout, AdminSettings, AdminStaff, AdminStudent } from './pages/admin.jsx';
 import { MissingWorkspacePage, Notifications, Profile } from './pages/shared.jsx';
 import { StudentApplication, StudentApplications, StudentDashboard, StudentFine, StudentFines, StudentSemester, StudentSemesters } from './pages/student.jsx';
-import { ReviewIndex, SignatureSettings, StaffDashboard, StaffDirectory, StaffFolder, StaffFolders, StaffPayment, StaffPayments,
+import { PdfPermissions, ReviewIndex, SignatureSettings, StaffDashboard, StaffDirectory, StaffFolder, StaffFolders, StaffPayment, StaffPayments,
   StaffReview, StaffReviews, StaffSemester, StaffStudent, UnassignedReviews } from './pages/staff.jsx';
 import { SessionProvider, useSession } from './session.jsx';
 import './styles/base.css';
@@ -83,6 +83,7 @@ function App() {
         <Route path="profile" element={<Profile/>}/>
         <Route path="notifications" element={<Notifications/>}/>
         {role==='faculty'?<>
+          <Route path="classes/:id/pdf-permissions" element={<PdfPermissions/>}/>
           <Route path="groups" element={<StaffFolders group/>}/>
           <Route path="groups/:id" element={<StaffFolder group/>}/>
           <Route path="groups/:id/students/:student" element={<StaffStudent scope="groups"/>}/>

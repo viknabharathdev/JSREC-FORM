@@ -230,5 +230,6 @@ export function RecordPanel({ record, signature, student=false, preview, downloa
 export function StudentSemester() {
   const { id }=useParams();
   const result=useResource('/student/semesters/'+id);
-  return result.pending?<Skeleton/>:result.error?<Notice error={result.error}/>:<RecordPanel record={result.data} signature={studentSignature} student/>;
+  return result.pending?<Skeleton/>:result.error?<Notice error={result.error}/>:<RecordPanel record={result.data} signature={studentSignature} student
+    preview={apiPath(`/semesters/${id}/preview`)} download={result.data.download_enabled?apiPath(`/semesters/${id}/download`):undefined}/>;
 }

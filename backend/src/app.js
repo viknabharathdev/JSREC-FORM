@@ -8,6 +8,7 @@ import { accountRoutes, authRoutes } from './auth/routes.js';
 import { schemaReady } from './db/mysql.js';
 import { adminRoutes } from './http/admin-routes.js';
 import { ApiError, errors, notFound, respond } from './http/contracts.js';
+import { pdfPermissionRoutes, pdfRoutes } from './http/pdf-routes.js';
 import { facultyRoutes, hodRoutes, signatureRoutes, staffRecords } from './http/staff-routes.js';
 import { notificationRoutes, paymentRoutes, reviewRoutes, studentRoutes } from './http/workflow-routes.js';
 
@@ -50,6 +51,8 @@ export function createApp(config, pool, logger = record => console.log(JSON.stri
   api.use('/auth', authRoutes(pool, config, security));
   api.use('/admin', adminRoutes(pool, config, security));
   api.use('/account', accountRoutes(pool, config, security));
+  api.use('/faculty/classes/:classId/pdf-permissions', pdfPermissionRoutes(pool));
+  api.use('/semesters', pdfRoutes(pool));
   api.use('/faculty', facultyRoutes(pool));
   api.use('/hod', hodRoutes(pool));
   api.use('/signatures', signatureRoutes(pool));

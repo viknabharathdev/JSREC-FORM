@@ -16,10 +16,10 @@ export async function one(db, sql, parameters = []) {
   return (await rows(db, sql, parameters))[0] ?? null;
 }
 
-export async function transaction(pool, work) {
+export async function transaction(pool, work, { snapshot = false } = {}) {
   const connection = await pool.getConnection();
   try {
-    await connection.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    await connection.query(snapshot ? 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ' : 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await connection.beginTransaction();
     try {
       const result = await work(connection);

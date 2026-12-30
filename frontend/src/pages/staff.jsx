@@ -155,6 +155,7 @@ export function StaffFolder({ group=false }) {
         <button className="btn primary" onClick={()=>setModal('enroll')}><UserPlus size={18}/>Add student</button>
         <button className="btn" onClick={()=>setModal('rename')}>Rename folder</button>
       </>}
+      {advisor&&<Link className="btn" to={base+'/pdf-permissions'}>PDF permissions</Link>}
       {advisor&&<button className="btn" onClick={()=>setModal('archive')}><Archive size={18}/>{folder.archived_at?'Restore':'Archive'}</button>}
     </PageHeader>
     <BentoCard className="panel"><h2>Student directory</h2>
@@ -227,7 +228,8 @@ export function StaffSemester() {
   const {id}=useParams();
   const result=useResource('/records/'+id);
   const signature=(entry,stage)=>apiPath(`/records/${id}/signatures/${entry.id}/${stage}`);
-  return result.pending?<Skeleton/>:result.error?<Notice error={result.error}/>:<RecordPanel record={result.data} signature={signature}/>;
+  return result.pending?<Skeleton/>:result.error?<Notice error={result.error}/>:<RecordPanel record={result.data} signature={signature}
+    preview={result.data.previewAllowed?apiPath(`/semesters/${id}/preview`):undefined}/>;
 }
 
 export function ReviewIndex() {
@@ -416,4 +418,55 @@ export function UnassignedReviews() {
         <Actions onClose={()=>setEditing(null)} busy={action.busy} label="Confirm assignment"/>
       </form>}
     </Dialog></>;
+}
+
+export function PdfPermissions() {
+  const {id}=useParams();
+  const {search,page,update}=usePager();
+  const [version,refresh]=useState(0);
+  const [selected,setSelected]=useState([]);
+  const [scope,setScope]=useState('selected');
+  const [intent,setIntent]=useState(null);
+  const endpoint=`/faculty/classes/${id}/pdf-permissions`;
+  const result=useResource(endpoint+'?'+search,version);
+  const action=useWrite(()=>{setIntent(null);setSelected([]);refresh(version+1);});
+  function switchTerm(event){setSelected([]);setIntent(null);update({term:event.target.value});}
+  function toggle(id){setSelected(values=>values.includes(id)?values.filter(value=>value!==id):[...values,id]);}
+  if(result.pending)return <Skeleton/>;
+  if(result.error)return <Notice error={result.error}/>;
+  const {folder,terms,record,students,history,pagination,mayEnable}=result.data;
+  return <><PageHeader title="Student PDF permissions" description={folder.name}/>
+    <BentoCard className="panel"><h2>Semester sheets</h2>
+      {terms.length?<Field label="Semester">{attributes=><select {...attributes} value={record?.id??''} onChange={switchTerm}>
+        {terms.map(term=><option value={term.id} key={term.id}>{term.name}</option>)}</select>}</Field>:<Empty title="No semesters configured"/>}
+      {record&&<><p className="muted my-4">{mayEnable?'Choose which students can download the official semester PDF.':
+        `Final PDF access can be enabled on or after ${calendarDate(record.ends_on)}.`}</p>
+        <DataTable title="Student download permissions" rows={students} columns={[
+          {key:'selected',label:'Select',render:row=><input type="checkbox" disabled={scope==='class'} checked={selected.includes(row.id)}
+            aria-label={`Select ${row.registration_number}`} onChange={()=>toggle(row.id)}/>},
+          {key:'name',label:'Student'},{key:'registration_number',label:'Register number'},
+          {key:'download_enabled',label:'Download',render:row=><Status value={row.download_enabled?'enabled':'disabled'}/>},
+          {key:'warnings',label:'Warnings',render:row=>[row.pending?'Unfinished applications':null,row.held?'Unresolved fines':null,
+            row.missing_signature?'Missing historical signature':null].filter(Boolean).join(' · ')||'—'},
+        ]}/>
+        <Pager page={page} hasNext={pagination.hasNext} onPage={value=>update({page:value})}/>
+        <div className="actions mt-4"><Field label="Apply changes to">{attributes=><select {...attributes} value={scope} onChange={event=>setScope(event.target.value)}>
+          <option value="selected">Selected students ({selected.length})</option><option value="class">Entire class</option></select>}</Field>
+          <button className="btn primary" disabled={!mayEnable||(scope==='selected'&&!selected.length)} onClick={()=>setIntent('enable')}>Enable downloads</button>
+          <button className="btn danger" disabled={scope==='selected'&&!selected.length} onClick={()=>setIntent('disable')}>Revoke downloads</button>
+        </div></>}
+    </BentoCard>
+    <BentoCard className="panel"><h2>Permission history</h2><DataTable title="Recent semester permission changes" rows={history} columns={[
+      {key:'name',label:'Student'},{key:'action',label:'Permission',render:row=><Status value={row.action==='enable'?'enabled':'disabled'}/>},
+      {key:'advisor',label:'Advisor'},{key:'occurred_at',label:'Changed',render:row=>eventDate(row.occurred_at)},
+    ]}/></BentoCard>
+    <Dialog open={Boolean(intent)} title={intent==='enable'?'Enable final downloads':'Revoke final downloads'} onClose={()=>setIntent(null)}>
+      {intent&&<form className="stack-form" onSubmit={event=>{
+        event.preventDefault();action.save(endpoint,{scope,termId:record.id,enabled:intent==='enable',confirmed:true,
+          ...(scope==='selected'?{sheetIds:selected}:{})},'Download permissions updated.');
+      }}><Notice error={action.error}/>
+        <label className="checkbox"><input type="checkbox" required/>Confirm this change for {scope==='class'?'the entire class':`${selected.length} selected students`} in {record.name}.</label>
+        <Actions onClose={()=>setIntent(null)} busy={action.busy} label="Confirm permission change"/></form>}
+    </Dialog>
+  </>;
 }

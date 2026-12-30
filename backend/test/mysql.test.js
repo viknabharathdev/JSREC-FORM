@@ -221,6 +221,38 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.equal((await foreignStudent.request(`/student/applications/${application}/signatures/mentor`)).status,404);
     assert.equal((await wrongHod.request(`/signatures/review/hod/${application}/mentor`)).status,404);
 
+    const previewPdf=await studentSession.request(`/semesters/${currentSheet.id}/preview`);
+    assert.equal(previewPdf.status,200,JSON.stringify(previewPdf.error));
+    assert.equal(previewPdf.bytes.subarray(0,4).toString(),'%PDF');
+    assert.equal((await foreignStudent.request(`/semesters/${currentSheet.id}/preview`)).status,404);
+    assert.equal((await wrongHod.request(`/semesters/${currentSheet.id}/preview`)).status,404);
+    assert.equal((await studentSession.request(`/semesters/${currentSheet.id}/download`)).status,404);
+    const enable=await staffSession.request(`/faculty/classes/${folder}/pdf-permissions`,
+      { scope:'selected',termId:calendar.semester,enabled:true,confirmed:true,sheetIds:[currentSheet.id] });
+    assert.equal(enable.status,409);
+    const previousYear=await add('INSERT INTO academic_year (name,starts_on,ends_on) VALUES (?,?,?)',
+      ['Archived sample '+suffix,'2000-06-01','2001-06-01']);
+    const previousTerm=await add('INSERT INTO semester (academic_year_id,name,starts_on,ends_on) VALUES (?,?,?,?)',
+      [previousYear,'Odd Semester','2000-06-01','2000-12-01']);
+    const archiveFolder=await add('INSERT INTO class_folder (academic_year_id,department_id,year_level_id,section_id,name) VALUES (?,?,?,?,?)',
+      [previousYear,department,level,section,'Historical test class']);
+    await rows(pool,'INSERT INTO class_advisor_assignment (class_folder_id,advisor_id,starts_on) VALUES (?,?,?)',[archiveFolder,adviser.faculty,'2000-06-01']);
+    await rows(pool,'INSERT INTO student_academic_year (student_id,academic_year_id) VALUES (?,?)',[author.studentId,previousYear]);
+    await rows(pool,'INSERT INTO class_enrollment (student_id,academic_year_id,class_folder_id,starts_on) VALUES (?,?,?,?)',
+      [author.studentId,previousYear,archiveFolder,'2000-06-01']);
+    const archivedSheet=await add('INSERT INTO semester_sheet (student_id,academic_year_id,semester_id) VALUES (?,?,?)',
+      [author.studentId,previousYear,previousTerm]);
+    const permissionPath=`/faculty/classes/${archiveFolder}/pdf-permissions`;
+    assert.equal((await staffSession.request(permissionPath)).status,200);
+    const setPermission=async enabled=>staffSession.request(permissionPath,
+      {scope:'selected',termId:previousTerm,enabled,confirmed:true,sheetIds:[archivedSheet]});
+    assert.equal((await setPermission(true)).status,200);
+    assert.equal((await studentSession.request(`/semesters/${archivedSheet}/download`)).status,200);
+    assert.equal((await setPermission(false)).status,200);
+    assert.equal((await studentSession.request(`/semesters/${archivedSheet}/download`)).status,404);
+    const actions=await rows(pool,'SELECT action FROM semester_pdf_event WHERE sheet_id=? ORDER BY id',[archivedSheet]);
+    assert.deepEqual(actions.map(event=>event.action),['enable','download','disable']);
+
     for (const kind of ['leave','od']) {
       const more = await Promise.all(Array.from({length:7},(_,index)=>studentSession.request('/student/applications',
         { kind,date:day,description:'Synthetic separate allowance '+index })));

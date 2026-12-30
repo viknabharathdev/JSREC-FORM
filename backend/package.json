@@ -15,8 +15,10 @@
     "cookie": "^1.0.2",
     "csv-parse": "^7.0.3",
     "express": "^5.1.0",
+    "fontkit": "^3.1.1",
     "helmet": "^8.1.0",
     "mysql2": "^3.15.0",
+    "pdf-lib": "^1.17.1",
     "sharp": "^0.35.6",
     "unicode-case-folding": "^2.1.0",
     "zod": "^4.1.0"
