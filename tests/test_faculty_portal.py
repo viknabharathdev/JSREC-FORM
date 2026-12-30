@@ -14,7 +14,7 @@ def test_faculty_navigation_uses_only_assigned_workspaces(seeded):
     assert b"Sam Rivera" in client.get("/workspace/faculty/profile").data
     switch(client, "mentor")
     dashboard = client.get("/workspace/faculty").data
-    assert b"Mentee groups" in dashboard and b'page=classes' not in dashboard
+    assert b"My Mentees" in dashboard and b'page=classes' not in dashboard
     assert client.get("/workspace/faculty/classes").status_code == 404
     assert client.get("/workspace/reviews/advisor").status_code == 404
     assert client.get("/workspace/payments/advisor").status_code == 404

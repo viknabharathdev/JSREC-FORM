@@ -245,7 +245,7 @@ def test_fine_migration_preserves_approvals_and_guards_history(unsigned_seeded):
 
 def test_official_banner_in_shared_layout_and_pdf_stays_private(seeded):
     _, client, _, _ = seeded
-    marker = b'/static/images/college-header.webp'
+    marker = b'/static/images/college-logo.svg'
     assert marker in client.get("/").data
     assert marker in client.get("/workspace/student").data
     for role in ("faculty", "hod"):
@@ -253,5 +253,7 @@ def test_official_banner_in_shared_layout_and_pdf_stays_private(seeded):
         html = client.get(f"/workspace/{role}").data
         assert 0 < html.index(marker) < html.index(b'aria-label="Workspace navigation"')
     with client.get(marker.decode()) as image:
-        assert image.status_code == 200 and image.mimetype == "image/webp"
+        assert image.status_code == 200 and image.mimetype == "image/svg+xml"
+    with client.get("/static/images/college-header.webp") as original:
+        assert original.status_code == 200
     assert client.get("/static/references/official-semester-template.pdf").status_code == 404

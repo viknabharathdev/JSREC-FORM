@@ -2,7 +2,9 @@
 {% block page_title %}Institutional administration{% endblock %}
 {% block crumbs %}<span aria-current="page">Dashboard</span>{% endblock %}
 {% block workspace %}
-<section class="student-welcome"><div><h1>Institutional administration</h1><p>{{ g.identity.name }}</p></div></section>
+<section class="student-welcome"><div><p class="erp-kicker">Admin portal</p><h1>Institutional administration</h1><p>{{ g.identity.name }}</p></div>
+  {% if 'academic' in g.admin_scopes %}<a class="button secondary" href="{{ url_for('admin.explorer') }}">Open institution folders</a>{% endif %}
+</section>
 <section class="panel" data-live="academic-period">
   <h2>Current academic period</h2>
   <p>{{ year.name if year else "No active academic year." }}</p>

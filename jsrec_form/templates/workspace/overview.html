@@ -7,7 +7,7 @@
 {% block crumbs %}<span aria-current="page">{{ titles[page] }}</span>{% endblock %}
 {% block workspace %}
 {% if page == 'dashboard' %}
-  <section class="student-welcome"><div><h1>{{ department.name }}</h1><p>{{ g.identity.name }} · Head of Department</p></div></section>
+  <section class="student-welcome"><div><p class="erp-kicker">HOD portal · {{ department.code }}</p><h1>{{ department.name }}</h1><p>{{ g.identity.name }} · Head of Department</p></div></section>
   <section class="student-overview" data-live="overview"><h2>Department overview</h2>
     <dl class="student-stats staff-stats">
       {% set department_stats = [('Class folders', total_classes), ('Enrolled students', total_students)] if g.identity.current_hod else [] %}

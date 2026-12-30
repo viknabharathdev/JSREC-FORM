@@ -9,6 +9,15 @@
 
 {% macro csrf_field(token) %}<input type="hidden" name="csrf" value="{{ token }}">{% endmacro %}
 
+{% macro erp_icon(name) %}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {% if name == 'folder' %}<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/>
+  {% elif name == 'search' %}<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4.5 4.5"/>
+  {% elif name == 'panel' %}<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9 5v14"/>
+  {% endif %}
+</svg>
+{% endmacro %}
+
 {% macro directory_pagination(number, has_next) %}
   {% if number > 1 or has_next %}
   <nav class="actions" aria-label="Student directory pages">

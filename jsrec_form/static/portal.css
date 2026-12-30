@@ -259,3 +259,159 @@
 .signup-placement { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .signup-placement select { display: block; width: 100%; min-height: 44px; border: 1px solid #8291a6; border-radius: .5rem; padding: .5rem; background: white; font: inherit; }
 @media (max-width: 480px) { .signup-placement { grid-template-columns: 1fr; } }
+
+/* Institutional workspace and authentication */
+:root {
+  --portal-navy: #122342;
+  --portal-dark: #18365c;
+  --portal-blue: #2259ad;
+  --portal-surface: #f2f5fa;
+  --portal-line: #dce5ef;
+  --erp-gold: #e5be74;
+}
+.portal-shell { min-height: calc(100vh - 92px); grid-template-columns: 240px minmax(0, 1fr); }
+.portal-shell .sidebar { background: #152743; gap: 20px; }
+.portal-shell .topbar { min-height: 64px; justify-content: flex-start; gap: 14px; }
+.portal-shell .top-actions { margin-inline-start: auto; }
+.portal-shell .workspace { padding-top: 24px; }
+.portal-shell .table th { color: #385170; font-weight: 720; }
+.portal-shell .table td, .portal-shell .table th { padding: .78rem .68rem; vertical-align: middle; }
+.portal-shell .table td { border-color: #e4ebf4; }
+.portal-shell .table tbody tr:hover td { background: #f7f9fc; }
+.portal-shell .table-responsive { border: 1px solid #e4ebf4; border-radius: 10px; }
+.portal-shell .table-responsive > table { margin: 0; }
+.portal-shell .decision-form input:not([type="checkbox"]), .portal-shell .decision-form select { min-height: 44px; }
+.portal-shell .notice { border-radius: 10px; }
+.portal-shell .student-links a { min-height: 40px; padding: 8px 11px; font-size: 15px; }
+.student-links details { padding: 4px 0; }
+.student-links details summary { color: #eaf2ff; padding: 9px 11px; cursor: pointer; }
+.student-links details a { display: block; margin-inline-start: 8px; }
+.desktop-sidebar-toggle {
+  display: grid; place-items: center; padding: 0; width: 40px; height: 40px;
+  border: 1px solid var(--portal-line); border-radius: 9px; background: white; color: var(--portal-dark);
+}
+.desktop-sidebar-toggle svg { width: 20px; height: 20px; }
+.portal-shell[data-sidebar-collapsed] { grid-template-columns: minmax(0, 1fr); }
+.portal-shell[data-sidebar-collapsed] > .sidebar { display: none; }
+
+.erp-kicker { font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: .09em; }
+.student-welcome {
+  background: var(--portal-navy) url("images/dashboard-welcome.svg") right center / auto 100% no-repeat;
+  padding: clamp(24px, 3vw, 37px);
+  min-height: 138px;
+  margin-bottom: 16px;
+}
+.student-welcome .erp-kicker { color: var(--erp-gold); margin-bottom: 7px; }
+.erp-summary { margin: 0 0 16px; }
+.erp-summary dl { margin: 0; }
+.stat-tile { box-shadow: 0 2px 6px #1128440a; }
+.stat-tile dt { margin-bottom: 3px; }
+.portal-entry-intro { background: var(--portal-navy) url("images/dashboard-welcome.svg") right center / auto 100% no-repeat; }
+
+.erp-login {
+  display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  width: min(1136px, calc(100% - 48px)); margin: clamp(30px, 6vw, 76px) auto;
+  border: 1px solid var(--portal-line); border-radius: 22px; overflow: hidden;
+  background: white; color: var(--portal-text); box-shadow: 0 16px 44px #172f5313;
+}
+.login-visual {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 26px;
+  background: var(--portal-navy) url("images/login-background.svg") center / cover;
+  padding: clamp(24px, 4vw, 46px); color: #fff;
+}
+.login-visual h2 { font-size: clamp(29px, 3.9vw, 50px); font-weight: 800; line-height: 1.06; letter-spacing: -.035em; }
+.login-visual p { max-width: 34ch; color: #ddedff; }
+.login-visual .erp-kicker { color: var(--erp-gold); margin: 0 0 10px; }
+.login-visual img { display: block; width: 100%; height: auto; }
+.login-home { color: #eff5ff; text-underline-offset: 4px; align-self: start; font-weight: 620; }
+.login-home:hover { color: #fff; }
+.login-panel { padding: clamp(24px, 4.5vw, 56px); align-self: center; }
+.login-panel h1 { font-size: clamp(29px, 3vw, 38px); font-weight: 800; letter-spacing: -.025em; }
+.login-panel .danger { background: #fff1f1; color: #8f272d; padding: 11px 13px; border-radius: 8px; }
+.portal-login-form .remember-option { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 500; margin: 10px 0 0; }
+.portal-login-form .remember-option input { width: 17px; min-height: 17px; padding: 0; flex: 0 0 auto; accent-color: var(--portal-blue); }
+.portal-login-form select { border: 1px solid #8296b0; background: white; min-height: 46px; border-radius: 8px; padding: 8px 10px; }
+.login-assistance { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: start; margin-top: 20px; font-size: 14px; }
+.login-assistance a, .remembered-account a, .link-button { color: var(--portal-blue); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.link-button { background: transparent; border: 0; text-align: start; padding: 0; }
+.login-mobile-home { display: none; }
+.remembered-account { padding: 12px 15px; border: 1px solid var(--portal-line); border-radius: 10px; background: #eff5ff; overflow-wrap: anywhere; }
+.remembered-account strong, .remembered-account span { display: block; }
+.remembered-account span, .remembered-account .actions { font-size: 14px; color: var(--portal-muted); }
+.remembered-account .actions { display: flex; flex-wrap: wrap; gap: 8px 15px; margin-top: 6px; }
+.erp-login :focus-visible { outline: 3px solid #e39c38; outline-offset: 3px; }
+
+.explorer-intro {
+  display: flex; gap: 17px; align-items: center; margin: 0 0 18px; padding: clamp(18px, 2.5vw, 28px);
+  border-radius: 16px; color: white; background: var(--portal-navy) url("images/dashboard-welcome.svg") right center / auto 100% no-repeat;
+}
+.explorer-intro .erp-kicker { color: var(--erp-gold); margin: 0 0 5px; }
+.explorer-intro h1 { margin: 0; }
+.explorer-intro p:not(.erp-kicker) { margin: 5px 0 0; color: #e3edff; }
+.explorer-intro > .explorer-symbol { width: 53px; height: 53px; background: #254877; color: #eec875; }
+.explorer-symbol { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #e9f1ff; color: #2b63b6; flex: 0 0 auto; }
+.explorer-symbol svg, .explorer-search svg { width: 23px; height: 23px; }
+.explorer-symbol[data-color="1"] { background: #e4f4ef; color: #1f7666; }
+.explorer-symbol[data-color="2"] { background: #f8efd9; color: #8c591f; }
+.explorer-symbol[data-color="3"] { background: #edeaff; color: #6252a5; }
+.explorer-back { margin-inline-start: auto; flex: 0 0 auto; }
+.explorer-actions, .explorer-toolbar, .roster-caption, .view-switch {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 9px;
+}
+.explorer-actions { margin-bottom: 16px; }
+.identity-action { margin-inline-start: auto; }
+.explorer-toolbar { gap: 12px; padding-bottom: 18px; margin-bottom: 16px; border-bottom: 1px solid var(--portal-line); }
+.explorer-search { display: flex; flex: 1 1 260px; align-items: center; gap: 8px; min-width: 0; }
+.explorer-search svg { color: #506789; flex: 0 0 auto; }
+.explorer-search input { flex: 1; min-width: 0; padding: 9px 10px; min-height: 44px; border: 1px solid #aebed2; border-radius: 8px; color: var(--portal-text); }
+.view-switch a[aria-current] { background: #e7effc; color: #154487; border-color: #9db8dc; }
+.explorer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(208px, 100%), 1fr)); gap: 14px; }
+.explorer-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto;
+  gap: 12px; min-height: 148px; padding: 16px; align-items: start; border: 1px solid var(--portal-line);
+  border-radius: 12px; color: var(--portal-text); text-decoration: none; box-shadow: 0 2px 6px #172f530a;
+}
+.explorer-card:hover { background: #f6f9ff; border-color: #9bb8df; }
+.explorer-card-title { grid-column: 1 / -1; line-height: 1.28; }
+.explorer-card-title strong, .explorer-card-title small { display: block; }
+.explorer-card-title small { color: var(--portal-muted); font-size: 14px; margin-top: 4px; }
+.explorer-count { font-size: 13px; font-weight: 650; color: #32527a; background: #edf3fa; border-radius: 20px; padding: 4px 9px; justify-self: start; align-self: center; }
+.explorer-arrow { color: var(--portal-blue); font-size: 20px; grid-column: 2; grid-row: 1; }
+.explorer-list { grid-template-columns: 1fr; gap: 8px; }
+.explorer-list .explorer-card { min-height: 0; grid-template-columns: auto 1fr auto auto; grid-template-rows: auto; align-items: center; padding: 10px 14px; }
+.explorer-list .explorer-card-title, .explorer-list .explorer-arrow { grid-column: auto; grid-row: auto; }
+.explorer-empty { grid-column: 1 / -1; padding: 28px 12px; text-align: center; color: var(--portal-muted); }
+.roster-caption { justify-content: space-between; margin-bottom: 12px; }
+.roster-caption h2 .explorer-count { vertical-align: middle; margin-left: 2px; }
+.erp-menu { position: relative; }
+.erp-menu summary { list-style: none; }
+.erp-menu summary::-webkit-details-marker { display: none; }
+.erp-menu > div { position: absolute; z-index: 3; min-width: 218px; padding: 7px; border: 1px solid #b9cce3; border-radius: 9px; box-shadow: 0 8px 20px #1527431c; background: white; }
+.erp-menu a, .erp-menu button { display: block; width: 100%; border: 0; border-radius: 6px; background: transparent; padding: 8px 10px; color: var(--portal-dark); text-align: start; text-decoration: none; }
+.erp-menu a:hover, .erp-menu button:hover { background: #ebf2ff; }
+.class-review-links { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 14px; }
+.student-welcome .application-actions { margin-top: 17px; }
+.student-welcome .application-actions .secondary { background: #e8f0fd; }
+.student-welcome .application-actions button:disabled { background: #dbe6f4; }
+.application-type-totals { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.application-type-totals div { display: flex; gap: 7px; padding: 4px 9px; background: #edf3fa; border-radius: 7px; color: #295079; font-size: 14px; }
+.application-type-totals dd { margin: 0; font-weight: 700; }
+@media (max-width: 860px) {
+  .portal-shell { grid-template-columns: minmax(0, 1fr); }
+  .desktop-sidebar-toggle { display: none; }
+}
+@media (max-width: 720px) {
+  .erp-login { grid-template-columns: minmax(0, 1fr); width: min(530px, calc(100% - 28px)); margin: 25px auto; }
+  .login-visual { display: none; }
+  .login-mobile-home { display: inline-block; margin-bottom: 12px; }
+  .portal-shell .topbar { min-height: 58px; }
+  .portal-shell .workspace { padding-top: 16px; }
+  .explorer-intro { align-items: flex-start; flex-wrap: wrap; }
+}
+@media (max-width: 510px) {
+  .explorer-grid:not(.explorer-list) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .explorer-card { padding: 12px; }
+  .explorer-list .explorer-card { grid-template-columns: auto 1fr auto; }
+  .explorer-list .explorer-arrow { display: none; }
+  .identity-action { margin-inline-start: 0; }
+}

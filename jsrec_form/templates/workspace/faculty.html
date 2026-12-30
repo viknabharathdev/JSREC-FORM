@@ -7,8 +7,8 @@
 {% block crumbs %}<span aria-current="page">{{ titles[page] }}</span>{% endblock %}
 {% block workspace %}
 {% if page == 'dashboard' %}
-  <section class="student-welcome"><div><h1>Welcome, {{ member.name }}</h1>
-    <p>{{ member.staff_code }}{% if roles.advisor %} · Class Advisor{% endif %}{% if roles.mentor %} · Mentor{% endif %}</p></div>
+  <section class="student-welcome"><div><p class="erp-kicker">Faculty portal</p><h1>Welcome, {{ member.name }}</h1>
+    <p>{{ member.staff_code }}{% if g.identity.advisor_department %} · {{ g.identity.advisor_department }}{% endif %}{% if roles.advisor %} · Class Advisor{% endif %}{% if roles.mentor %} · Mentor{% endif %}</p></div>
   </section>
   <section class="student-overview" data-live="overview"><h2>Request overview</h2>
     <dl class="student-stats staff-stats">
@@ -29,12 +29,12 @@
       </div>
     </section>
     {% endfor %}
-    {% if roles.advisor %}<section class="panel"><div class="section-bar"><h2>Class folders</h2><a href="{{ url_for('workspace.faculty_section', page='classes') }}">Browse folders →</a></div>
+    {% if roles.advisor %}<section class="panel"><div class="section-bar"><h2>My Class</h2><a href="{{ url_for('workspace.faculty_section', page='classes') }}">Browse folders →</a></div>
       <div class="folder-grid list-view">{% for folder, count in folders %}
         {{ folder_card(url_for('workspace.class_detail', folder_id=folder.id), folder.name, folder.department.code ~ ' · ' ~ folder.year_level.name, count) }}
       {% else %}<p class="empty">No active class folders.</p>{% endfor %}</div>
     </section>{% endif %}
-    {% if roles.mentor %}<section class="panel"><div class="section-bar"><h2>Mentee groups</h2><a href="{{ url_for('workspace.faculty_section', page='mentees') }}">Browse groups →</a></div>
+    {% if roles.mentor %}<section class="panel"><div class="section-bar"><h2>My Mentees</h2><a href="{{ url_for('workspace.faculty_section', page='mentees') }}">Browse groups →</a></div>
       <div class="folder-grid list-view">{% for group, count in groups %}
         {{ folder_card(url_for('workspace.group_detail', group_id=group.id), group.name, group.academic_year.name, count) }}
       {% else %}<p class="empty">No mentee groups.</p>{% endfor %}</div>

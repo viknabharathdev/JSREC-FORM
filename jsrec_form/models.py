@@ -502,6 +502,15 @@ class Account(db.Model):
     )
 
 
+class StaffDepartmentSetup(db.Model):
+    account_id = db.Column(db.ForeignKey("account.id"), primary_key=True)
+    department_id = db.Column(db.ForeignKey("department.id"), nullable=False)
+    confirmed_at = db.Column(db.DateTime)
+
+    department = db.relationship(Department)
+    account = db.relationship(Account, backref=db.backref("department_setup", uselist=False))
+
+
 class AccountSession(db.Model):
     token_digest = db.Column(db.String(64), primary_key=True)
     account_id = db.Column(db.ForeignKey("account.id"), nullable=False, index=True)
@@ -571,6 +580,16 @@ class InstitutionalSetting(db.Model):
 
 class DepartmentArchive(db.Model):
     department_id = db.Column(db.ForeignKey("department.id"), primary_key=True)
+    archived_at = db.Column(db.DateTime, nullable=False)
+
+
+class AcademicYearArchive(db.Model):
+    academic_year_id = db.Column(db.ForeignKey("academic_year.id"), primary_key=True)
+    archived_at = db.Column(db.DateTime, nullable=False)
+
+
+class SemesterArchive(db.Model):
+    semester_id = db.Column(db.ForeignKey("semester.id"), primary_key=True)
     archived_at = db.Column(db.DateTime, nullable=False)
 
 

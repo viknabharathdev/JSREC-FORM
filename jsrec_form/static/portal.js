@@ -143,3 +143,24 @@ if (passwordFeedback) {
       : (value.length >= 18 ? 'Long passphrase. Keep it unique to this account.' : 'Minimum length met. A longer passphrase is harder to guess.');
   });
 }
+
+const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
+if (sidebarToggle) {
+  const shell = sidebarToggle.closest('.portal-shell');
+  const updateSidebar = collapsed => {
+    shell.toggleAttribute('data-sidebar-collapsed', collapsed);
+    sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
+    sidebarToggle.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+  };
+  try { updateSidebar(localStorage.getItem('jsrec-sidebar') === 'collapsed'); } catch {}
+  sidebarToggle.addEventListener('click', () => {
+    const collapsed = !shell.hasAttribute('data-sidebar-collapsed');
+    updateSidebar(collapsed);
+    try { localStorage.setItem('jsrec-sidebar', collapsed ? 'collapsed' : 'expanded'); } catch {}
+  });
+}
+
+document.addEventListener('submit', event => {
+  const prompt = event.target.dataset.confirmText;
+  if (prompt && !window.confirm(prompt)) event.preventDefault();
+});

@@ -33,7 +33,7 @@
     <button type="button" class="button {{ 'primary' if kind == 'leave' else 'secondary' }}"
             data-bs-toggle="modal" data-bs-target="#apply-{{ kind }}"
             {% if not available or (allowance_by_kind[kind][1] >= allowance_by_kind[kind][0] if allowance_by_kind else not remaining) %}disabled{% endif %}>
-      Apply for {{ 'leave' if kind == 'leave' else 'OD' }}
+      Apply for {{ 'Leave' if kind == 'leave' else 'On-Duty' }}
     </button>
   {% endfor %}
 </div>
@@ -60,17 +60,20 @@
 {% if student_page == 'dashboard' %}
 <section class="student-welcome" data-live="welcome">
   <div>
+    <p class="erp-kicker">Student portal</p>
     <h1>Welcome, {{ profile.name }}</h1>
-    <p>{{ profile.registration_number }}{% if folder %} · {{ folder.department.name }} · {{ folder.year_level.name }} · {{ folder.section.name }}{% endif %}</p>
+    <p>{{ profile.registration_number }}{% if folder %} · {{ folder.department.name }}{% endif %}</p>
+    {% if folder %}<p>{{ folder.name }} · {{ folder.year_level.name }} · Section {{ folder.section.name }}</p>{% endif %}
     <p>Mentor {{ mentor.name if mentor else "unassigned" }} · Class advisor {{ advisor.name if advisor else "unassigned" }}</p>
+    {{ actions() }}
   </div>
   {% if sheet %}<span class="student-term">{{ sheet.semester.name }} · {{ sheet.semester.academic_year.name }}</span>{% endif %}
 </section>
 <section class="student-overview" aria-labelledby="overview-heading" data-live="overview">
   <h2 id="overview-heading">Application overview</h2>
   <dl class="student-stats">
-    {% for key, label in [('total','Total submitted'), ('pending','Pending'), ('approved','Approved'), ('rejected','Rejected'), ('leave','Leave'), ('od','OD')] %}
-      <div class="stat-tile stat-{{ key }}"><dt>{{ label }}</dt><dd>{{ counts[key] }}</dd></div>
+    {% for key, label in [('total','Total submitted'), ('pending','Pending'), ('completed','Completed'), ('approved','Approved'), ('rejected','Rejected')] %}
+      <div class="stat-tile stat-{{ key }}"><dt>{{ label }}</dt><dd>{{ counts.approved + counts.rejected if key == 'completed' else counts[key] }}</dd></div>
     {% endfor %}
   </dl>
 </section>
@@ -78,7 +81,6 @@
   <section class="panel student-allowance">
     <h2>Semester allowance</h2>
     <div data-live="allowance">{{ allowance_summary() }}</div>
-    {{ actions() }}
   </section>
   <section class="panel student-payments" data-live="payments">
     <h2>Fines &amp; Payments</h2>
@@ -95,6 +97,7 @@
   </section>
   <section class="panel student-recent" data-live="recent">
     <div class="section-bar"><h2>Recent applications</h2><a class="portal-text-link" href="{{ url_for('workspace.student_section', page='applications') }}">View all →</a></div>
+    <dl class="application-type-totals"><div><dt>Leave</dt><dd>{{ counts.leave }}</dd></div><div><dt>OD</dt><dd>{{ counts.od }}</dd></div></dl>
     {{ application_list(recent) }}
   </section>
   <div class="student-tracking" data-live="timeline">

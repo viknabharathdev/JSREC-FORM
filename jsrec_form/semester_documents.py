@@ -79,6 +79,14 @@ def _numbered_label(label):
     return None
 
 
+def semester_parity(label):
+    first_word = label.strip().casefold().split(maxsplit=1)
+    if first_word and first_word[0] in {"odd", "even"}:
+        return first_word[0].upper()
+    number = _numbered_label(label)
+    return ("ODD" if number % 2 else "EVEN") if number is not None else ""
+
+
 def academic_details(sheet):
     student = sheet.student_year.student
     term = sheet.semester
@@ -92,7 +100,7 @@ def academic_details(sheet):
         folder.year_level.name if folder else "Year unavailable",
         folder.section.name if folder else "Section unavailable",
         f"Semester {number}" if number is not None else term.name,
-        ("ODD" if number % 2 else "EVEN") if number is not None else "",
+        ("ODD" if number % 2 else "EVEN") if number is not None else semester_parity(term.name),
     )
 
 

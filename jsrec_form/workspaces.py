@@ -15,12 +15,13 @@ from .approvals import (
 )
 from .extensions import begin_write, db
 from .fines import FineConflict, FineError, assign_fine, record_payment, stage_fine, unresolved_fine, verify_payment
-from .institutional import policy
+from .institutional import policy, record_event
+from .registration import verified_email
 from .models import (
-    Account, AccountContact, AccountSession, AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive,
+    Account, AccountContact, AcademicYear, Application, ApprovalDecision, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive,
     DepartmentHod, Faculty, Fine, HodAssignmentResolution,
     MentorAssignment, MentorGroup, Notification, PaymentDeclaration, Section, Semester, SemesterPdfEvent, SemesterSheet,
-    SignatureVersion, Student, StudentAcademicYear, YearLevel,
+    SignatureVersion, Student, StudentAcademicYear, StudentRegistration, YearLevel,
 )
 from .semester_documents import (
     SemesterDocumentError, academic_details, begin_document_read, ordered_applications,
@@ -63,6 +64,10 @@ def load_identity():
     g.identity = identity
     if request.method == "POST":
         auth.check_csrf()
+    if g.get("staff_setup_required") and request.endpoint != "workspace.logout":
+        if request.method in ("GET", "HEAD"):
+            return redirect(url_for("pages.staff_department"))
+        abort(403, "Confirm your institutional department before continuing.")
     policy("SEMESTER_ALLOWANCE")
 
 
@@ -170,13 +175,7 @@ def contact_settings():
                    or not 5 <= sum(char.isdigit() for char in number) <= 20):
         return result(endpoint, "Enter a valid contact phone number.", "danger", **values)
     begin_write()
-    account = db.session.scalar(select(Account).join(AccountSession).where(
-        Account.id == g.auth_account_id, Account.active.is_(True),
-        AccountSession.token_digest == auth.token_digest(), AccountSession.revoked_at.is_(None),
-        AccountSession.expires_at > auth.utc_now(),
-    ).with_for_update())
-    if not account:
-        abort(403)
+    account = auth.lock_session_account()
     contact = db.session.get(AccountContact, account.id, with_for_update=True)
     changed = number != (contact.phone if contact else "")
     if number and contact:
@@ -732,12 +731,19 @@ def scoped_folder(folder_id):
 def class_detail(folder_id):
     folder = scoped_folder(folder_id)
     members = db.session.scalars(search_students(folder_roster(folder))).all()
-    pending = []
+    pending, statuses = [], {}
+    advisor = db.session.scalar(select(ClassAdvisorAssignment).where(
+        ClassAdvisorAssignment.class_folder_id == folder.id, *active(ClassAdvisorAssignment),
+    ))
     if g.identity.workspace == "faculty":
         pending = db.session.scalars(pending_reviews(
             review_scope("advisor", faculty_member().id), "advisor"
         ).where(Application.class_folder_id == folder.id).order_by(Application.submitted_at, Application.id)).all()
+        statuses = dict(db.session.execute(select(Account.student_id, Account.active).where(
+            Account.student_id.in_([record.student_id for record in members])
+        )).all())
     return render_template("workspace/directory.html", folder=folder, members=members, advisor_pending=pending,
+                           class_advisor=advisor, statuses=statuses,
                            editable=g.identity.workspace == "faculty" and folder.archived_at is None
                            and current_year(folder.academic_year))
 
@@ -882,6 +888,8 @@ def enroll_student(folder, create):
             raise ValueError("That register number already exists. Use Add existing student.")
         profile = Student(registration_number=registration, name=form_name("student_name"))
         db.session.add(profile)
+        if auth.enabled() and request.form.get("email", "").strip():
+            db.session.add(StudentRegistration(student=profile, college_email=verified_email(request.form["email"])))
     elif profile is None:
         raise ValueError("No eligible student was found for that register number.")
 
@@ -920,6 +928,7 @@ def candidates(group):
     return select(StudentAcademicYear).join(Student).join(ClassEnrollment).join(ClassFolder).where(
         StudentAcademicYear.academic_year_id == group.academic_year_id,
         ClassFolder.archived_at.is_(None), *active(ClassEnrollment),
+        ~ClassFolder.department_id.in_(select(DepartmentArchive.department_id)),
         StudentAcademicYear.student_id.not_in(assigned),
     )
 
@@ -933,31 +942,56 @@ def group_detail(group_id):
     group = scoped_group(group_id)
     picker = request.args.get("pick") == "1" and current_year(group.academic_year)
     eligible = []
-    if picker:
-        eligible = db.session.scalars(search_students(filter_folders(candidates(group)))).all()
-    members = db.session.scalars(search_students(group_roster(group), "member_q")).all()
+    if picker and (demo.enabled() or g.identity.mentor):
+        if demo.enabled():
+            eligible = db.session.scalars(search_students(filter_folders(candidates(group)))).all()
+        elif code := auth.normalize_identifier(request.args.get("q", "")):
+            eligible = db.session.scalars(candidates(group).where(Student.registration_number == code)).all()
+    query = group_roster(group)
+    if any(request.args.get(key) for key, _, _ in FILTERS):
+        enrollment = select(ClassEnrollment.id).join(ClassFolder).where(
+            ClassEnrollment.student_id == StudentAcademicYear.student_id,
+            ClassEnrollment.academic_year_id == StudentAcademicYear.academic_year_id, *active(ClassEnrollment),
+        )
+        query = query.where(filter_folders(enrollment).exists())
+    members = db.session.scalars(search_students(query, "member_q")).all()
     return render_template(
         "workspace/directory.html", group=group, members=members, picker=picker, eligible=eligible,
         filters=filter_choices(), editable=current_year(group.academic_year), current_enrollment=today_enrollment,
+        can_add=demo.enabled() or g.identity.mentor, demo_picker=demo.enabled(),
     )
 
 
 @workspace.post("/groups/<int:group_id>")
 def edit_group(group_id):
+    begin_write()
     group = scoped_group(group_id)
     if not current_year(group.academic_year):
         abort(404)
     action = request.form.get("action")
     try:
         if action == "add":
-            identifiers = {int(item) for item in request.form.getlist("students")}
-            if not identifiers:
-                raise ValueError("Select at least one student.")
-            records = db.session.scalars(candidates(group).where(
-                StudentAcademicYear.student_id.in_(identifiers)
-            )).all()
-            if len(records) != len(identifiers):
-                raise ValueError("One or more students are already assigned or outside this academic year.")
+            if demo.enabled():
+                identifiers = {int(item) for item in request.form.getlist("students")}
+                if not identifiers:
+                    raise ValueError("Select at least one student.")
+                records = db.session.scalars(candidates(group).where(
+                    StudentAcademicYear.student_id.in_(identifiers)
+                )).all()
+                if len(records) != len(identifiers):
+                    raise ValueError("One or more students are already assigned or outside this academic year.")
+            else:
+                if not auth.lock_session_account().mentor_enabled:
+                    abort(403)
+                code = auth.normalize_identifier(request.form.get("register_number", ""))
+                key = db.session.scalar(select(Student.id).where(
+                    Student.registration_number == code,
+                ).with_for_update()) if code else None
+                record = db.session.scalar(candidates(group).where(Student.id == key)) if key else None
+                if record is None:
+                    raise ValueError("No eligible student matches that register number.")
+                records = [record]
+                record_event("mentee_enrolled", f"student:{record.student_id}:group:{group.id}", g.auth_account_id)
             starts_on = college_today()
             db.session.add_all([
                 MentorAssignment(student_year=record, mentor_group_id=group.id, starts_on=starts_on)
@@ -970,6 +1004,8 @@ def edit_group(group_id):
                 *active(MentorAssignment),
             ))
             assignment.ends_on = college_today()
+            if auth.enabled():
+                record_event("mentee_removed", f"student:{assignment.student_id}:group:{group.id}", g.auth_account_id)
         else:
             abort(400)
         commit()
@@ -1011,6 +1047,11 @@ def review_inbox(stage):
     query = review_scope(stage, reviewer.id, g.identity.code)
     if stage != "hod" and not faculty_navigation()[1][stage]:
         abort(404)
+    if "class_id" in request.args:
+        if stage != "advisor":
+            abort(404)
+        folder = scoped_folder(request.args.get("class_id", type=int))
+        query = query.where(Application.class_folder_id == folder.id)
     status = request.args.get("status", "pending")
     kind = request.args.get("kind", "")
     if status not in ("pending", "approved", "rejected") or kind not in ("", *Application.KINDS):
@@ -1122,6 +1163,11 @@ def payment_inbox(stage):
     if status not in ("pending_verification", "outstanding", "verified", "all"):
         abort(400)
     query = reviewer_fines(stage, reviewer.id)
+    if "class_id" in request.args:
+        if stage != "advisor":
+            abort(404)
+        folder = scoped_folder(request.args.get("class_id", type=int))
+        query = query.where(Fine.application.has(class_folder_id=folder.id))
     if status != "all":
         query = query.where(Fine.status == status)
     fines = db.session.scalars(query.order_by(Fine.assigned_at, Fine.id)).all()

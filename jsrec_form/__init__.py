@@ -11,7 +11,7 @@ from werkzeug.security import generate_password_hash
 from . import models  # noqa: F401  (register model metadata for Flask-Migrate)
 from .account_cli import accounts
 from .admin import SECTIONS, admin
-from . import admin_academics, admin_lifecycle  # noqa: F401 (register administrative routes)
+from . import admin_academics, admin_explorer, admin_lifecycle  # noqa: F401 (register administrative routes)
 from .institutional import policy
 from .academic_cli import academic
 from .config import load_config
@@ -60,7 +60,7 @@ def create_app():
     app.register_blueprint(workspace)
     app.register_blueprint(admin)
     app.jinja_env.globals.update(policy=policy, admin_sections=SECTIONS, account_phone=account_phone,
-                                 unread_count=unread_count)
+                                 unread_count=unread_count, explorer_return=admin_academics.explorer_return)
     if app.config["DEMO_ENABLED"]:
         app.cli.add_command(init_demo)
     app.cli.add_command(accounts)
@@ -86,7 +86,9 @@ def create_app():
 
     @app.after_request
     def secure_response(response):
-        if request.blueprint in {"workspace", "admin"} or request.endpoint in {"pages.login", "pages.signup", "pages.recover_account"}:
+        if request.blueprint in {"workspace", "admin"} or request.endpoint in {
+            "pages.login", "pages.signup", "pages.recover_account", "pages.staff_department",
+        }:
             response.headers["Cache-Control"] = "private, no-store"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         if response.mimetype == "text/html":

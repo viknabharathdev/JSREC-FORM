@@ -14,7 +14,10 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .extensions import begin_write, db
-from .models import Account, AccountRecovery, AccountSession, Administrator, AuthEvent, AuthThrottle, Department, DepartmentHod, Faculty, Student
+from .models import (
+    Account, AccountRecovery, AccountSession, Administrator, AuthEvent, AuthThrottle, Department,
+    DepartmentHod, Faculty, StaffDepartmentSetup, Student,
+)
 
 
 @dataclass(frozen=True)
@@ -163,6 +166,18 @@ def set_session(token):
     csrf_token()
 
 
+def lock_session_account():
+    query = select(Account).join(AccountSession).where(
+        Account.id == g.auth_account_id, Account.active.is_(True),
+        AccountSession.token_digest == token_digest(), AccountSession.revoked_at.is_(None),
+        AccountSession.expires_at > utc_now(),
+    )
+    account = db.session.scalar(query.with_for_update())
+    if account is None:
+        abort(403)
+    return account
+
+
 def authenticate(role, submitted_code, password):
     code = normalize_identifier(submitted_code)
     retry = rate_limited("login", code, role)
@@ -195,19 +210,23 @@ def authenticate(role, submitted_code, password):
 
 def authenticated_identity():
     digest = token_digest()
+    g.staff_setup_required = False
     if not digest:
         return None
     query = select(
         Account.id, Account.role, Account.identifier, Account.mentor_enabled,
         Student.name.label("student_name"), Student.registration_number,
         Faculty.name.label("faculty_name"), Faculty.staff_code, Department.code.label("department"),
-        DepartmentHod.faculty_id.label("current_hod_id"), Account.faculty_id,
+        DepartmentHod.faculty_id.label("current_hod_id"), Account.faculty_id, Account.department_id,
         Administrator.name.label("admin_name"), Administrator.scopes.label("admin_scopes"),
+        StaffDepartmentSetup.department_id.label("setup_department_id"), StaffDepartmentSetup.confirmed_at,
     ).select_from(AccountSession).join(Account).outerjoin(Student, Account.student_id == Student.id).outerjoin(
         Faculty, Account.faculty_id == Faculty.id
     ).outerjoin(Department, Account.department_id == Department.id).outerjoin(
         DepartmentHod, Account.department_id == DepartmentHod.department_id
-    ).outerjoin(Administrator, Account.id == Administrator.account_id).where(
+    ).outerjoin(Administrator, Account.id == Administrator.account_id).outerjoin(
+        StaffDepartmentSetup, Account.id == StaffDepartmentSetup.account_id,
+    ).where(
         AccountSession.token_digest == digest, AccountSession.revoked_at.is_(None),
         AccountSession.expires_at > utc_now(), Account.active.is_(True),
     )
@@ -227,6 +246,10 @@ def authenticated_identity():
     g.auth_account_id = record.id
     if record.role == "student":
         return Identity(record.student_name, "student", record.registration_number)
+    g.staff_setup_required = not (
+        record.confirmed_at and record.setup_department_id == record.department_id
+    )
+    g.staff_department_id = record.department_id
     if record.role == "hod":
         return Identity(record.faculty_name, "hod", record.department, hod_staff_code=record.staff_code,
                         current_hod=record.current_hod_id == record.faculty_id)

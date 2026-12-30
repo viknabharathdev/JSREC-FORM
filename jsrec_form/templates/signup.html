@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Student Sign Up · JSREC-FORM{% endblock %}
+{% block title %}First-Time Account Activation · JSREC-FORM{% endblock %}
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
 <script src="{{ url_for('static', filename='portal.js') }}" defer></script>
@@ -8,7 +8,7 @@
 <main class="portal-login" id="main-content">
   <a class="portal-back" href="{{ url_for('pages.login', role='student') }}">← Student login</a>
   <section class="portal-login-card">
-    <h1>Student Sign Up</h1>
+    <h1>First-Time Account Activation</h1>
     {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
     {% if contact %}
     <h2>Verified student details</h2>
@@ -30,7 +30,7 @@
       <p id="password-feedback" class="portal-muted" data-password-strength role="status">Use at least 12 characters. A long, unique passphrase is a good choice.</p>
       <label for="confirmation">Confirm password</label>
       <input type="password" name="confirmation" id="confirmation" autocomplete="new-password" minlength="12" maxlength="256" required>
-      <button class="portal-button" type="submit">Create student account</button>
+      <button class="portal-button" type="submit">Activate student account</button>
     </form>
     {% elif configured %}
     <p>Enter the invitation issued by the college office and the college email on your verified roster entry.</p>
@@ -44,7 +44,7 @@
       <button class="portal-button" type="submit">Verify invitation</button>
     </form>
     {% else %}
-    <p role="status">Registration will open when the college office configures the academic roster.</p>
+    <p role="status">Account activation will open when the college office configures the academic roster.</p>
     {% endif %}
   </section>
 </main>

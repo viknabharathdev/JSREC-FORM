@@ -3,15 +3,16 @@
 {% set item = folder or group %}
 {% block page_title %}{{ item.name }}{% endblock %}
 {% block crumbs %}
-{% if g.identity.workspace == 'faculty' %}<a href="{{ url_for('workspace.faculty_section', page='classes' if folder else 'mentees') }}">{{ 'Class folders' if folder else 'Mentee groups' }}</a>
+{% if g.identity.workspace == 'faculty' %}<a href="{{ url_for('workspace.faculty_section', page='classes' if folder else 'mentees') }}">{{ 'My Class' if folder else 'My Mentees' }}</a>
 {% elif folder %}<a href="{{ url_for('workspace.hod_section', page='classes') }}">Class folders</a>{% endif %}
 <span aria-current="page">{{ item.name }}</span>
 {% endblock %}
 {% block workspace %}
 <section class="page-intro">
   <div><h1>{{ item.name }}</h1>
-  <p>{{ item.academic_year.name }}{% if folder %} · {{ folder.department.code }} · {{ folder.year_level.name }} · {{ folder.section.name }}{% endif %}</p></div>
-  {% if group and editable %}<a class="button primary" href="{{ url_for('workspace.group_detail', group_id=group.id, pick=1) }}">Select students</a>{% endif %}
+  <p>{{ item.academic_year.name }}{% if folder %} · {{ folder.department.code }} · {{ folder.year_level.name }} · {{ folder.section.name }}{% endif %}</p>
+  {% if folder %}<p>Class advisor <strong>{{ class_advisor.advisor.name if class_advisor else 'Unassigned' }}</strong></p>{% endif %}</div>
+  {% if group and editable and can_add %}<a class="button primary" href="{{ url_for('workspace.group_detail', group_id=group.id, pick=1) }}">{{ 'Select students' if demo_picker else 'Find by register number' }}</a>{% endif %}
   {% if folder and g.identity.workspace == 'faculty' %}<a class="button secondary" href="{{ url_for('workspace.pdf_permissions', folder_id=folder.id) }}">PDF download permissions</a>{% endif %}
   {% if folder and folder.archived_at %}<span class="badge-status">Archived</span>{% endif %}
 </section>
@@ -25,7 +26,7 @@
         <label>Folder name<input name="name" value="{{ folder.name }}" required maxlength="160"></label>
         <button class="button secondary" name="action" value="rename">Save name</button>
       </form>
-      <form class="form-grid" method="post">
+      <form class="form-grid" method="post" data-confirm-text="Archive this class folder? Its history will be retained.">
         {{ csrf_field(csrf) }}
         <button class="button secondary" name="action" value="archive">Archive folder</button>
       </form>
@@ -44,6 +45,7 @@
       {{ csrf_field(csrf) }}
       <label>Student name<input name="student_name" required maxlength="160"></label>
       <label>Register number<input name="registration_number" required maxlength="48"></label>
+      {% if g.get('auth_account_id') %}<label>Verified college email (optional)<input type="email" name="email" maxlength="254"></label>{% endif %}
       <button class="button primary" name="action" value="create_student">Create and enroll</button>
     </form>
   </details>
@@ -53,22 +55,42 @@
 {% if folder and g.identity.workspace == 'faculty' %}
 <section class="panel">
   <h2>Pending class advisor approvals ({{ advisor_pending|length }})</h2>
+  <nav class="class-review-links" aria-label="Class reviews">
+    <a class="button secondary" href="{{ url_for('workspace.review_inbox', stage='advisor', class_id=folder.id, kind='leave') }}">Leave ({{ advisor_pending|selectattr('kind','equalto','leave')|list|length }})</a>
+    <a class="button secondary" href="{{ url_for('workspace.review_inbox', stage='advisor', class_id=folder.id, kind='od') }}">On-Duty ({{ advisor_pending|selectattr('kind','equalto','od')|list|length }})</a>
+    <a class="button secondary" href="{{ url_for('workspace.payment_inbox', stage='advisor', class_id=folder.id) }}">Fine verification</a>
+    <a class="button secondary" href="{{ url_for('workspace.review_inbox', stage='advisor', class_id=folder.id, status='approved') }}">Approval history</a>
+  </nav>
   {{ inbox_entries(advisor_pending, 'advisor') }}
 </section>
+{% endif %}
+{% if group %}
+<nav class="class-review-links" aria-label="Mentor records">
+  <a class="button secondary" href="{{ url_for('workspace.review_inbox', stage='mentor', kind='leave') }}">Leave requests</a>
+  <a class="button secondary" href="{{ url_for('workspace.review_inbox', stage='mentor', kind='od') }}">On-Duty requests</a>
+  <a class="button secondary" href="{{ url_for('workspace.payment_inbox', stage='mentor') }}">Fine verification</a>
+  <a class="button secondary" href="{{ url_for('workspace.review_inbox', stage='mentor', status='approved') }}">Approval history</a>
+</nav>
 {% endif %}
 <section class="panel">
   <div class="section-bar"><h2>{{ 'Student directory' if folder else 'Assigned mentees' }}</h2></div>
   <form class="form-grid" method="get" aria-label="Search students">
     <label>Search by name or register number<input type="search" name="{{ 'q' if folder else 'member_q' }}" value="{{ request.args.get('q' if folder else 'member_q', '') }}" maxlength="160"></label>
+    {% if group %}{% for key, label, choices in filters if key in ('department_id', 'year_level_id', 'section_id') %}
+    {{ field_options(key, label, choices, 'roster-', selected=request.args.get(key,'')) }}
+    {% endfor %}{% endif %}
     <button class="button secondary">Search</button>
   </form>
   {% if members %}
-  <table class="table roster">
-    <thead><tr><th scope="col">Student</th><th scope="col">Register number</th>{% if group and editable %}<th scope="col">Assignment</th>{% endif %}</tr></thead>
+  <div class="table-responsive"><table class="table roster">
+    <thead><tr><th scope="col">Student</th><th scope="col">Register number</th>{% if folder and g.identity.workspace == 'faculty' %}<th scope="col">Account</th>{% endif %}{% if group and editable %}<th scope="col">Assignment</th>{% endif %}</tr></thead>
     <tbody>
     {% for member in members %}
       {% set target = url_for('workspace.class_student', folder_id=folder.id, student_id=member.student_id) if folder else url_for('workspace.group_student', group_id=group.id, student_id=member.student_id) %}
       <tr><td><a href="{{ target }}">{{ member.student.name }}</a></td><td>{{ member.student.registration_number }}</td>
+      {% if folder and g.identity.workspace == 'faculty' %}
+      <td><span class="badge-status {{ 'positive' if statuses.get(member.student_id) else '' }}">{{ 'Active' if statuses.get(member.student_id) else ('Inactive' if member.student_id in statuses else 'Awaiting activation') }}</span></td>
+      {% endif %}
       {% if group and editable %}
       <td><form method="post">
         {{ csrf_field(csrf) }}<input type="hidden" name="student_id" value="{{ member.student_id }}">
@@ -77,10 +99,10 @@
       {% endif %}</tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% else %}<p class="empty">No students match this view.</p>{% endif %}
 </section>
-{% if picker %}
+{% if picker and demo_picker %}
 <dialog open id="student-picker" aria-labelledby="picker-title">
   <div class="section-bar"><h2 id="picker-title">Select mentees</h2><a class="button secondary" href="{{ url_for('workspace.group_detail', group_id=group.id) }}">Close</a></div>
   <form class="form-grid filters" method="get">
@@ -105,5 +127,21 @@
   {% else %}<p class="empty">No eligible students match these filters.</p>{% endif %}
 </dialog>
 <script src="{{ url_for('static', filename='picker.js') }}" defer></script>
+{% elif picker and can_add %}
+<section class="panel">
+  <div class="section-bar"><h2>Find an eligible student</h2><a class="button secondary" href="{{ url_for('workspace.group_detail', group_id=group.id) }}">Close lookup</a></div>
+  <form class="form-grid" method="get">
+    <input type="hidden" name="pick" value="1">
+    <label>Register number<input type="search" name="q" value="{{ request.args.get('q','') }}" maxlength="48" required></label>
+    <button class="button secondary">Look up student</button>
+  </form>
+  {% for record in eligible %}
+    <div class="data-row"><div><strong>{{ record.student.name }}</strong><p>{{ record.student.registration_number }} · {{ current_enrollment(record).class_folder.department.code }}</p></div>
+    <form method="post" data-confirm-text="Confirm this mentorship assignment?">
+      {{ csrf_field(csrf) }}<input type="hidden" name="register_number" value="{{ record.student.registration_number }}">
+      <button class="button primary" name="action" value="add">Confirm mentorship</button>
+    </form></div>
+  {% else %}{% if request.args.get('q') %}<p class="empty">No eligible student matches that register number.</p>{% endif %}{% endfor %}
+</section>
 {% endif %}
 {% endblock %}

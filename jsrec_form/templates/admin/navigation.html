@@ -1,11 +1,22 @@
 {% macro admin_links() %}
 <nav class="student-links" aria-label="Administration navigation">
   <a href="{{ url_for('admin.dashboard') }}"{% if request.endpoint == 'admin.dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
-  {% for key, (label, scope) in admin_sections.items() %}
-  {% if scope in g.admin_scopes %}
-  <a href="{{ url_for('admin.section', section=key) }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% if 'academic' in g.admin_scopes %}
+    <a href="{{ url_for('admin.explorer') }}"{% if request.endpoint == 'admin.explorer' or explorer_return() %} aria-current="page"{% endif %}>Institution folders</a>
   {% endif %}
+  {% for key in ('invitations', 'accounts', 'settings', 'audit') %}
+    {% set label, scope = admin_sections[key] %}
+    {% if scope in g.admin_scopes %}
+    <a href="{{ url_for('admin.section', section=key) }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endif %}
   {% endfor %}
+  {% if 'academic' in g.admin_scopes %}
+    <details{% if section in ('faculty','hods','assignments','departments','years','semesters','classes','students') %} open{% endif %}><summary>Academic tools</summary>
+      {% for key in ('faculty','hods','assignments','departments','years','semesters','classes','students') %}
+      <a href="{{ url_for('admin.section', section=key) }}"{% if section == key %} aria-current="page"{% endif %}>{{ admin_sections[key][0] }}</a>
+      {% endfor %}
+    </details>
+  {% endif %}
   <a href="{{ url_for('admin.profile') }}"{% if request.endpoint == 'admin.profile' %} aria-current="page"{% endif %}>Profile</a>
 </nav>
 {% endmacro %}

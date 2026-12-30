@@ -1,11 +1,12 @@
 from datetime import datetime, timezone
 
-from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, flash, g, make_response, redirect, render_template, request, session, url_for
 from sqlalchemy import select
 
 from . import auth, demo, recovery, registration
-from .extensions import db
-from .models import AcademicYear, Department, Section, YearLevel
+from .extensions import begin_write, db
+from .institutional import record_event
+from .models import AcademicYear, Department, DepartmentArchive, Section, StaffDepartmentSetup, YearLevel
 
 
 pages = Blueprint("pages", __name__)
@@ -27,11 +28,19 @@ def login(role):
         if request.method == "POST":
             abort(404)
         return render_template("login.html", role=role, label=PORTALS[role], available=False)
+    cookie = f"jsrec_user_{role}"
+    remembered = (auth.normalize_identifier(request.cookies.get(cookie, ""))
+                  if not demo_mode and request.args.get("switch") != "1" else None)
+    cookie_options = {"secure": current_app.config["SESSION_COOKIE_SECURE"], "httponly": True, "samesite": "Lax"}
     error = None
-    code = ""
+    code = remembered or ""
     retry = None
     if request.method == "POST":
         auth.check_csrf()
+        if request.form.get("action") == "forget":
+            response = redirect(url_for("pages.login", role=role, switch=1), code=303)
+            response.delete_cookie(cookie, **cookie_options)
+            return response
         entered = request.form.get("identifier", "").strip()
         code = entered[:48]
         password = request.form.get("password", "")
@@ -40,15 +49,77 @@ def login(role):
         else:
             signed_in, retry = auth.authenticate(role, entered, password)
         if signed_in:
-            return redirect(url_for("admin.dashboard" if role == "admin" else f"workspace.{role}"), code=303)
+            endpoint = "admin.dashboard" if role == "admin" else f"workspace.{role}"
+            if not demo_mode and role in {"faculty", "hod"}:
+                auth.authenticated_identity()
+                if g.get("staff_setup_required"):
+                    endpoint = "pages.staff_department"
+            response = redirect(url_for(endpoint), code=303)
+            if not demo_mode and request.form.get("remember") == "yes":
+                response.set_cookie(cookie, auth.normalize_identifier(entered), max_age=90 * 86400, **cookie_options)
+            elif not demo_mode and cookie in request.cookies:
+                response.delete_cookie(cookie, **cookie_options)
+            return response
         error = ("Sign-in temporarily unavailable. Try again later." if retry
                  else "Enter the correct sign-in identifier and password.")
     response = make_response(render_template("login.html", role=role, label=PORTALS[role], available=True,
-                             csrf=auth.csrf_token(), error=error, code=code, demo=demo_mode),
+                             csrf=auth.csrf_token(), error=error, code=code, demo=demo_mode,
+                             remembered=remembered if not error or code == remembered else None),
                              429 if retry else 401 if error else 200)
     if retry:
         response.headers["Retry-After"] = str(retry)
     return response
+
+
+@pages.route("/staff/department", methods=["GET", "POST"])
+def staff_department():
+    identity = auth.authenticated_identity() if auth.enabled() else None
+    if identity is None or identity.workspace not in {"faculty", "hod"}:
+        abort(404)
+    g.identity = identity
+    destination = url_for(f"workspace.{identity.workspace}")
+    if not g.staff_setup_required:
+        if request.method == "POST":
+            auth.check_csrf()
+            abort(409, "Ask an administrator to change your verified department.")
+        return redirect(destination)
+    if request.method == "POST":
+        auth.check_csrf()
+        if request.form.get("confirm") != "yes":
+            abort(400, "Confirm the selected department to continue.")
+        begin_write()
+        account = auth.lock_session_account()
+        department_id = request.form.get("department_id", type=int)
+        department = db.session.get(Department, department_id) if department_id else None
+        if (department is None or db.session.get(DepartmentArchive, department.id)
+                or (account.department_id is not None and account.department_id != department.id)):
+            abort(403, "This department is unavailable or outside your authorized assignment.")
+        setup = db.session.get(StaffDepartmentSetup, account.id, with_for_update=True)
+        if setup and setup.confirmed_at and setup.department_id == account.department_id:
+            abort(409)
+        if setup and account.department_id is None:
+            if setup.department_id != department.id:
+                abort(409, "Your request is pending. Contact the administrator to change it.")
+            db.session.rollback()
+            return redirect(url_for("pages.staff_department"), code=303)
+        if setup is None:
+            setup = StaffDepartmentSetup(account_id=account.id, department_id=department.id)
+            db.session.add(setup)
+        if account.department_id:
+            setup.department_id = department.id
+            setup.confirmed_at = auth.utc_now()
+            action = "staff_department_confirmed"
+        else:
+            action = "staff_department_requested"
+        record_event(action, f"account:{account.id}:department:{department.id}", account.id)
+        db.session.commit()
+        return redirect(destination if account.department_id else url_for("pages.staff_department"), code=303)
+    departments = db.session.scalars(select(Department).where(
+        ~Department.id.in_(select(DepartmentArchive.department_id))
+    ).order_by(Department.code)).all()
+    setup = db.session.get(StaffDepartmentSetup, g.auth_account_id)
+    return render_template("staff_department.html", departments=departments, setup=setup,
+                           assigned_id=g.staff_department_id, csrf=auth.csrf_token())
 
 
 @pages.get("/health")

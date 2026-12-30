@@ -1,0 +1,140 @@
+{% extends "workspace/layout.html" %}
+{% from "workspace/components.html" import csrf_field, erp_icon %}
+{% set depth = nodes|length %}
+{% set department = nodes[0] if depth else none %}
+{% set item = nodes[-1] if depth else none %}
+{% set labels = ['Departments', 'Academic years', 'Semesters', 'Years of study', 'Classes', 'Students'] %}
+{% set nav = {'browse': trail, 'browse_view': view, 'archived': '1' if archived else none} %}
+{% set archive_kind = {1:'department',2:'year',3:'semester',5:'class'}.get(depth) %}
+{% set available = not department_archived and not year_archived and not semester_archived %}
+{% set folder_archived = {1:department_archived,2:year_archived,3:semester_archived,5:item.archived_at if depth == 5 else false}.get(depth) %}
+{% block page_title %}{{ item.name if item else 'Institution folders' }}{% endblock %}
+{% block crumbs %}
+{% if depth %}<a href="{{ browser_url() }}">Institution</a>{% endif %}
+{% for label, target in breadcrumbs %}
+{% if loop.last %}<span aria-current="page">{{ label }}</span>{% else %}<a href="{{ target }}">{{ label }}</a>{% endif %}
+{% else %}<span aria-current="page">Institution folders</span>{% endfor %}
+{% endblock %}
+{% block workspace %}
+<section class="explorer-intro">
+  <div class="explorer-symbol">{{ erp_icon('folder') }}</div>
+  <div><p class="erp-kicker">{{ labels[depth] }}</p><h1>{{ breadcrumbs[-1][0] if depth else 'Institution folders' }}</h1>
+    {% if not depth %}<p>Browse academic records by department.</p>{% endif %}
+    {% if depth == 1 %}<p>{{ department.code }} · Head of Department {{ hod.faculty.name if hod else 'unassigned' }}</p>{% endif %}
+    {% if depth in (2,3) %}<p>{{ item.starts_on.strftime('%d %b %Y') }} – {{ item.ends_on.strftime('%d %b %Y') }}</p>{% endif %}
+    {% if depth == 5 %}<p>{{ department.code }} · {{ nodes[3].name }} · Section {{ item.section.name }}</p>{% endif %}
+  </div>
+  {% if folder_archived %}<span class="badge-status">Archived</span>{% endif %}
+  {% if depth %}<a class="button secondary explorer-back" href="{{ breadcrumbs[-2][1] if depth > 1 else browser_url() }}">← Back</a>{% endif %}
+</section>
+<div class="explorer-actions">
+  {% if not depth %}
+  <a class="button primary" href="{{ url_for('admin.add_record', kind='department', **nav) }}">New department folder</a>
+  {% if fresh %}
+    <form method="post" action="{{ url_for('admin.initialize', **nav) }}">{{ csrf_field(csrf) }}
+      <button class="button secondary">Initialize standard departments</button>
+    </form>
+  {% endif %}
+  {% elif available %}
+    {% if depth == 1 %}
+    <a class="button primary" href="{{ url_for('admin.add_record', kind='year', **nav) }}">New academic year folder</a>
+    <a class="button secondary" href="{{ url_for('admin.academic_change', operation='hod', department=department.id, **nav) }}">Assign HOD</a>
+    {% if 'accounts' in g.admin_scopes %}
+    <a class="button secondary" href="{{ url_for('admin.add_record', kind='staff', **nav) }}">Add staff profile</a>
+    <a class="button secondary" href="{{ url_for('admin.provision_account', role='faculty', department=department.id, **nav) }}">Create staff account</a>
+    <a class="button secondary" href="{{ url_for('admin.section', section='accounts', department_id=department.id, **nav) }}">Department accounts</a>
+    {% endif %}
+    {% elif depth == 2 %}
+    <details class="erp-menu"><summary class="button primary">New semester folder</summary>
+      <div><a href="{{ url_for('admin.add_record', kind='semester', academic_year_id=item.id, name='Odd Semester', **nav) }}">Odd Semester</a>
+      <a href="{{ url_for('admin.add_record', kind='semester', academic_year_id=item.id, name='Even Semester', **nav) }}">Even Semester</a></div>
+    </details>
+    {% elif depth == 3 %}
+    <a class="button primary" href="{{ url_for('admin.add_record', kind='level', **nav) }}">New year-of-study folder</a>
+    {% elif depth == 4 %}
+    <a class="button primary" href="{{ url_for('admin.add_record', kind='class', academic_year_id=nodes[1].id, department_id=department.id, year_level_id=item.id, **nav) }}">New class folder</a>
+    <a class="button secondary" href="{{ url_for('admin.add_record', kind='section', **nav) }}">Add section</a>
+    {% elif not item.archived_at %}
+    <a class="button primary" href="{{ url_for('admin.add_student', folder_id=item.id, **nav) }}">Add student</a>
+    <a class="button secondary" href="{{ url_for('admin.roster_import', **nav) }}">Import CSV</a>
+    <a class="button secondary" href="{{ url_for('admin.academic_change', operation='advisor', folder=item.id, **nav) }}">Assign class advisor</a>
+    {% endif %}
+  {% endif %}
+  {% if depth %}
+  <details class="erp-menu"><summary class="button secondary">Folder settings</summary><div>
+    <a href="{{ url_for('admin.edit_record', kind=archive_kind or 'level', record_id=item.id, **nav) }}">Rename folder</a>
+    {% if depth == 1 and item.code not in defaults %}<a href="{{ url_for('admin.reconcile', department_id=item.id, **nav) }}">Reconcile department code</a>{% endif %}
+    {% if fresh and depth in (2,3) and item.starts_on <= current_date < item.ends_on %}
+      {% set paused = policy('PAUSED_YEAR' if depth == 2 else 'PAUSED_SEMESTER') == item.id %}
+      <form method="post" action="{{ url_for('admin.period_availability', kind=archive_kind, record_id=item.id, **nav) }}">
+        {{ csrf_field(csrf) }}<button name="action" value="{{ 'activate' if paused else 'pause' }}">{{ 'Activate period' if paused else 'Pause period' }}</button>
+      </form>
+    {% endif %}
+    {% if fresh and archive_kind and (depth in (1,5) or item.ends_on <= current_date) %}
+      <form method="post" action="{{ url_for('admin.archive', kind=archive_kind, record_id=item.id, **nav) }}" data-confirm-text="{{ 'Restore this folder?' if folder_archived else 'Archive this folder? Its history will be retained.' }}">
+        {{ csrf_field(csrf) }}<button name="action" value="{{ 'restore' if folder_archived else 'archive' }}">{{ 'Restore folder' if folder_archived else 'Archive folder' }}</button>
+      </form>
+    {% endif %}
+  </div></details>
+  {% endif %}
+  {% if not fresh %}
+  <a class="button secondary identity-action" href="{{ url_for('admin.confirm', **nav) }}">Confirm identity to make changes</a>
+  {% endif %}
+</div>
+<section class="panel explorer-panel" aria-label="{{ labels[depth] }}">
+  <div class="explorer-toolbar">
+    <form method="get" class="explorer-search" role="search">
+      <input type="hidden" name="view" value="{{ view }}">
+      {% if archived %}<input type="hidden" name="archived" value="1">{% endif %}
+      <label class="visually-hidden" for="explorer-search">Search {{ labels[depth]|lower }}</label>
+      {{ erp_icon('search') }}<input type="search" id="explorer-search" name="q" maxlength="160"
+        value="{{ request.args.get('q','') }}" placeholder="Search {{ labels[depth]|lower }}">
+      <button class="button secondary">Search</button>
+    </form>
+    {% if depth < 5 %}
+    <nav class="view-switch" aria-label="Folder view">
+      {% for mode in ('grid','list') %}
+      <a class="button secondary" href="{{ url_for('admin.explorer', trail=trail, view=mode, q=request.args.get('q'), archived='1' if archived else none) }}"
+         {% if view == mode %}aria-current="page"{% endif %}>{{ mode|capitalize }}</a>
+      {% endfor %}
+    </nav>
+    <a class="portal-text-link" href="{{ url_for('admin.explorer', trail=trail, view=view, q=request.args.get('q'), archived=none if archived else '1') }}">
+      {{ 'Hide archived' if archived else 'Include archived' }}</a>
+    {% endif %}
+  </div>
+  {% if depth < 5 %}
+  <div class="explorer-grid {{ 'explorer-list' if view == 'list' }}">
+    {% for folder, label, detail, count, noun in cards %}
+    <a class="explorer-card" href="{{ browser_url((trail ~ '/' if trail else '') ~ folder.id) }}">
+      <span class="explorer-symbol" data-color="{{ loop.index0 % 4 }}">{{ erp_icon('folder') }}</span>
+      <span class="explorer-card-title"><strong>{{ label }}</strong><small>{{ detail }}</small></span>
+      <span class="explorer-count">{{ count }} {{ noun ~ ('es' if noun == 'class' else 's') if count != 1 else noun }}</span>
+      <span class="explorer-arrow" aria-hidden="true">→</span>
+    </a>
+    {% else %}<div class="explorer-empty"><h2>No folders to display</h2><p>Try another search or create a folder here.</p></div>{% endfor %}
+  </div>
+  {% else %}
+  <div class="roster-caption">
+    <div><h2>Student roster <span class="explorer-count">{{ roster.total }}</span></h2>
+    <p>Class advisor <strong>{{ advisor.advisor.name if advisor else 'Unassigned' }}</strong></p></div>
+    {% if 'accounts' in g.admin_scopes %}<a class="button secondary" href="{{ url_for('admin.section', section='accounts') }}">Account management</a>{% endif %}
+  </div>
+  <div class="table-responsive"><table class="table">
+    <thead><tr><th scope="col">Student</th><th scope="col">Register number</th><th scope="col">Account</th><th scope="col">Records</th></tr></thead>
+    <tbody>{% for student in roster.items %}
+      <tr><td>{{ student.name }}</td><td>{{ student.registration_number }}</td>
+        <td><span class="badge-status {{ 'positive' if statuses.get(student.id) else '' }}">{{ 'Active' if statuses.get(student.id) else ('Inactive' if student.id in statuses else 'Awaiting activation') }}</span></td>
+        <td><a class="portal-text-link" href="{{ url_for('admin.student_history', student_id=student.id, **nav) }}">Student history</a>
+        {% if 'accounts' in g.admin_scopes and student.id in statuses %} · <a href="{{ url_for('admin.section', section='accounts', q=student.registration_number, **nav) }}">Manage account</a>{% endif %}
+        {% if 'invitations' in g.admin_scopes %} · <a href="{{ url_for('admin.section', section='invitations', q=student.registration_number) }}">Invitation</a>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4">No students match this roster. Use Add student or Import CSV to fill this class.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if roster.has_prev or roster.has_next %}
+  <nav class="actions" aria-label="Roster pages">
+    {% if roster.has_prev %}<a class="button secondary" href="{{ browser_url(trail, page=roster.prev_num, q=request.args.get('q')) }}">Previous page</a>{% endif %}
+    {% if roster.has_next %}<a class="button secondary" href="{{ browser_url(trail, page=roster.next_num, q=request.args.get('q')) }}">Next page</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

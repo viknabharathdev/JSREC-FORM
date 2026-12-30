@@ -49,8 +49,12 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 
 ## Interface
 
-Use the original college banner from `jsrec_form/static/images/college-header.png` and its lossless `college-header.webp` in the shared Jinja2 header above navigation on every dashboard and future authentication page. Keep the original logos, colors, and proportions, with responsive sizing on white and no cropping or stretching.
+Use a shared institutional header with the exact college name and management system title on every portal. Keep the replaceable logo, campus, login background, and dashboard artwork local. Preserve the original college banner files and the official printed PDF template.
+
+Organize administration around virtual Department → Academic Year → Semester → Year of Study → Class folders. Reuse the institution-wide calendar and retain stable record identities when renaming, reconciling, or archiving folders. Staff confirm an authorized department on first sign-in. Only an authorized administrator can grant or change that assignment.
 
 Use responsive Jinja2 and Bootstrap 5 with a clean Bento-style academic dashboard, consistent sidebar navigation, reusable components, accessible contrast and controls, straightforward approval and rejection actions, and status badges. Keep JavaScript and visual clutter minimal. Omit unnecessary landing pages, decorative animations, and filler content.
 
 Scope in-app notifications to their recipient accounts and record them with the relevant transaction. Authorize linked records independently. Pause live refreshes while tabs are hidden or forms are being edited.
+
+Use First-Time Account Activation with a verified roster and single-use invitation. Remember only an identifier for the selected portal after explicit opt-in. Keep mentor lookup tied to an exact register number and eligibility checks on the server.

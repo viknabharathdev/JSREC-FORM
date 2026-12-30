@@ -142,7 +142,7 @@ def test_empty_catalog_and_authorized_setup(monkeypatch):
     client = app.test_client()
     page = client.get("/student/signup")
     assert page.status_code == 200
-    assert b"Registration will open" in page.data and b'name="invitation"' not in page.data
+    assert b"Account activation will open" in page.data and b'name="invitation"' not in page.data
     assert app.test_cli_runner().invoke(args=["academic", "add", "department", "BIO", "Biotechnology"]).exit_code == 0
     for kind, values in (("year", ["2026", "2026-01-01", "2027-01-01"]), ("level", ["First year"]), ("section", ["A"])):
         assert app.test_cli_runner().invoke(args=["academic", "add", kind, *values]).exit_code == 0

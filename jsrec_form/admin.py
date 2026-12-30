@@ -15,7 +15,7 @@ from .institutional import SETTINGS, parse_setting, policy, record_event
 from .models import (
     AcademicYear, Account, AccountSession, AdministrativeEvent, Administrator, Application, AuthEvent,
     ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive, DepartmentHod, Faculty,
-    Fine, InstitutionalSetting, MentorGroup, Section, Semester, Student, StudentAcademicYear, StudentRegistration, YearLevel,
+    Fine, InstitutionalSetting, MentorGroup, Section, Semester, StaffDepartmentSetup, Student, StudentAcademicYear, StudentRegistration, YearLevel,
 )
 
 
@@ -147,7 +147,9 @@ def confirm():
             db.session.commit()
             session["admin_confirmation"] = datetime.now(timezone.utc).timestamp()
             flash("Identity confirmed for five minutes.", "success")
-            return redirect(url_for("admin.dashboard"), code=303)
+            from .admin_academics import explorer_return
+
+            return redirect(explorer_return() or url_for("admin.dashboard"), code=303)
         session.pop("admin_confirmation", None)
         auth.audit("confirmation_failed", "admin", actor.id, auth.network_key())
         db.session.commit()
@@ -254,10 +256,15 @@ def section(section):
     elif section == "settings":
         context["settings"] = [(key, label, policy(key)) for key, label in SETTINGS.items()]
     elif section == "accounts":
-        statement = select(Account)
+        statement = select(Account).options(joinedload(Account.department_setup).joinedload(StaffDepartmentSetup.department))
         term = request.args.get("q", "").strip()[:48]
         if term:
             statement = statement.where(Account.identifier.icontains(term, autoescape=True))
+        department_id = request.args.get("department_id", type=int)
+        if department_id:
+            statement = statement.where(or_(Account.department_id == department_id, Account.department_setup.has(
+                (StaffDepartmentSetup.department_id == department_id) & StaffDepartmentSetup.confirmed_at.is_(None),
+            )))
         context["accounts"] = db.paginate(statement.order_by(Account.identifier), per_page=30, max_per_page=30)
     elif section == "audit":
         source = request.args.get("source", "institutional")

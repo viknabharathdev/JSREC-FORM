@@ -90,7 +90,7 @@ Prepare a private UTF-8 CSV with the header `registration_number,name,college_em
 
 ## Student registration
 
-Issue an invitation with `flask --app jsrec_form accounts invite-student REGISTER_NUMBER` after reviewing the student's current enrollment and roster contact. Deliver the printed code privately to that verified college email. The code expires in 24 hours, and issuing a replacement invalidates the previous code. The student opens **Student Sign Up** and verifies the code and college email. The site then shows the verified name, register number and enrollment before the student sets a password. Successful verification activates the student account without touching assignments. Migration 0012 retains registration contacts and blocks downgrade when these records exist.
+Issue an invitation with `flask --app jsrec_form accounts invite-student REGISTER_NUMBER` after reviewing the student's current enrollment and roster contact. Deliver the printed code privately to that verified college email. The code expires in 24 hours, and issuing a replacement invalidates the previous code. The student opens **First-Time Account Activation** and verifies the code and college email. The site then shows the verified name, register number and enrollment before the student sets a password. Successful verification activates the student account without touching assignments. Migration 0012 retains registration contacts and blocks downgrade when these records exist.
 
 ## Institutional accounts
 
@@ -117,7 +117,13 @@ Approvals stay with the reviewers recorded for the application. CP-004 applicati
 
 Run `flask --app jsrec_form accounts create-admin ADMIN_ID "Administrator name"` from the authorized operator console. Enter a new password when prompted, then run `flask --app jsrec_form accounts set-active ADMIN_ID active`. Omit `--scope` for a full institutional administrator, or repeat `--scope` to grant only the necessary permissions from `academic`, `accounts`, `invitations`, `settings` and `audit`. Use **Authorized Admin Login** at `/admin/login`. Initial provisioning and changes to administrator access stay with the operator console.
 
-The Admin Portal shows institutional totals and current academic periods. Use its academic pages to configure departments, academic years, semesters, year levels, sections, classes, cohort numbers and roster records. Preview CSV uploads before committing them. Private drafts expire after 15 minutes and are scoped to the issuing administrator. Provision an inactive staff account in Account Management, then activate it once its role and assignment are verified. Re-enter the administrator password to change student or staff account status or save system settings. Deactivation revokes existing sessions. A cleared system setting restores its environment default. Type-specific allowances configured in the environment remain in effect. Migration 0013 adds administrative accounts, append-only audit records and policy overrides, with downgrade blocked once those records exist.
+Open **Institution folders** to navigate departments, shared academic years and semesters, years of study, and class rosters. Create classes, add students with verified college emails, preview CSV imports, and assign reviewers from the relevant folder. Completed academic periods can be archived and restored with their history. Academic tools provide institution-wide catalog and assignment views. Private CSV drafts expire after 15 minutes and are scoped to the issuing administrator.
+
+After running `flask --app jsrec_form db upgrade`, choose **Initialize standard departments** in Institution folders or run `flask --app jsrec_form academic initialize-departments`. The operation adds only missing CSE, AIDS, IT, ECE, EEE, FT, CIVIL, and MECH codes. If an existing department uses another code, open its **Folder settings → Reconcile department code**. Confirm the equivalence with the institution first. Reconciliation retains the original department ID and archives an unused standard-code placeholder if one exists. Linked standard-code records require individual institutional review before reconciliation.
+
+Provision inactive staff accounts, verify their roles, and activate them through Account Management. Faculty and HODs confirm their authorized department on first sign-in. Staff who lack a department can request one. Review the request through **Department and permissions** before granting access. Administrative changes revoke prior sessions and require the staff member to reconfirm. Authorized mentors can confirm a new assignment from an exact eligible register-number lookup in **My Mentees**. Class-advisor access follows assignments in **My Class**.
+
+Re-enter the administrator password to change account status or system settings. Deactivation revokes existing sessions. A cleared setting restores its environment default. Type-specific allowances configured in the environment remain in effect. Revision 0018 stores staff confirmations and academic folder archives. Its downgrade guard preserves recorded confirmations and archives.
 
 Use the Assignments and HOD Management pages to preview transfers, promotions and reviewer changes before confirming. Current requests retain their saved reviewers. If an administrator explicitly resolves a pending review, the portal shows the current authorized replacement and records the previous assignment and reason. Requests with a fine at that stage stay with the reviewer who assigned it. Pausing a period closes it to new requests while preserving its records. Migration 0014 adds department archives and private roster review drafts.
 
@@ -125,7 +131,9 @@ Use the Assignments and HOD Management pages to preview transfers, promotions an
 
 In Registration Invitations, confirm your identity before issuing codes for one student, selected verified students or a whole class. Copy the displayed codes privately and deliver each to its verified college email. Pending codes must be revoked before reissuing them in the portal. No email is sent by the application.
 
-Verify the account owner through the college’s authorized process before issuing a **recovery code** in Account Management. Administrators obtain codes from an authorized operator using `flask --app jsrec_form accounts issue-recovery ADMIN_ID`. The owner opens **Account recovery** from their sign-in screen. Each code expires after 30 minutes and is consumed on use. A successful recovery, password change or deactivation invalidates previous sessions as applicable. Optional phone numbers in Profile are contact details only. Migration 0015 stores invitation revocations, hashed recovery tokens and optional phone numbers.
+Verify the account owner through the college’s authorized process before issuing a **recovery code** in Account Management. Administrators obtain codes from an authorized operator using `flask --app jsrec_form accounts issue-recovery ADMIN_ID`. The owner opens **Account assistance** from their sign-in screen. Each code expires after 30 minutes and is consumed on use. A successful recovery, password change or deactivation invalidates previous sessions as applicable. Optional phone numbers in Profile are contact details only. Migration 0015 stores invitation revocations, hashed recovery tokens and optional phone numbers.
+
+**Remember my User ID** saves the opted-in identifier for the selected portal on that browser. The returning account card requires the account password. Use **Switch account** or **Forget this account** on shared devices.
 
 ## Manual fines and payment verification
 
@@ -133,7 +141,7 @@ The assigned mentor and class advisor can each record one fine during their own 
 
 Students can record offline payments on the dashboard. Cash and other offline references are optional, and bank transfers require a reference. The faculty member who assigned the fine verifies the declaration or rejects it with a reason. Students may submit corrected evidence after rejection. An unverified fine blocks approval at that stage. Verification clears the hold and leaves the application awaiting a separate faculty decision.
 
-Migration 0005 creates the fine and payment history tables, requires permission to create triggers, and blocks downgrade once fines exist. The college header uses the supplied PNG and a lossless WebP. The non-public template at `references/official-semester-template.pdf` preserves both supplied pages with identifying author metadata removed.
+Migration 0005 creates the fine and payment history tables, requires permission to create triggers, and blocks downgrade once fines exist. The supplied college header artwork remains in `jsrec_form/static/images/`. Replace the portal placeholders at `college-logo.svg`, `campus.svg`, `login-background.svg`, and `dashboard-welcome.svg` in that directory. The non-public template at `references/official-semester-template.pdf` preserves both supplied pages with identifying author metadata removed.
 
 ## Electronic signature images
 
@@ -294,5 +302,6 @@ CP-018 verification covered 109 SQLite tests, the 108-test MySQL 8.4.13 suite, a
 | CP-016 | Four-portal frontend refinement, live updates, and private notifications | Implemented |
 | CP-017 | Searchable audit, security regression checks, and backup recovery | Implemented |
 | CP-018 | Final institutional integration, performance verification, and production configuration | Implemented |
+| CP-019 | Institutional folder explorer, department confirmation, and four-portal redesign | Implemented |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

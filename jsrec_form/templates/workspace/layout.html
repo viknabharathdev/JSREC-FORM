@@ -3,6 +3,7 @@
 {% from "workspace/faculty_navigation.html" import faculty_links with context %}
 {% from "workspace/hod_navigation.html" import hod_links with context %}
 {% from "admin/navigation.html" import admin_links with context %}
+{% from "workspace/components.html" import erp_icon %}
 {% set admin_layout = g.identity.workspace == "admin" %}
 {% set staff_portal = g.identity.workspace == "faculty" %}
 {% set student_layout = g.identity.workspace == "student" %}
@@ -20,7 +21,7 @@
 {% set active_page = student_page|default({'workspace.application_detail': 'applications', 'workspace.student_fine': 'payments'}.get(request.endpoint)) %}
 {% endif %}
 <div class="shell portal-shell {{ 'student-shell' if student_layout else 'faculty-shell' }}">
-  <aside class="sidebar" aria-label="Workspace navigation">
+  <aside class="sidebar" id="workspace-sidebar" aria-label="Workspace navigation">
     <a class="brand" href="{{ url_for('workspace.index') }}"><span aria-hidden="true">J</span><strong>JSREC-FORM<small>Academic workspace</small></strong></a>
     {% if student_layout %}
       {{ links(active_page) }}
@@ -36,6 +37,7 @@
   <div class="main-shell">
     <header class="topbar">
       <button type="button" class="student-menu-button" data-portal-menu aria-controls="{{ drawer_id }}" aria-expanded="false">Menu</button>
+      <button type="button" class="desktop-sidebar-toggle" data-sidebar-toggle aria-controls="workspace-sidebar" aria-expanded="true" aria-label="Collapse sidebar">{{ erp_icon('panel') }}</button>
       <span class="student-topbar-label">{{ workspace_label }}</span>
       <div class="top-actions">
         {% if student_layout %}

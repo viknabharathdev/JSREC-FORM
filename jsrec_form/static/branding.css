@@ -1,12 +1,22 @@
 .college-banner {
-  background: #fff;
-  border-bottom: 1px solid #e0e6ee;
-  padding: .35rem .75rem;
+  background: #111f39;
+  color: #fff;
+  border-bottom: 3px solid #d4ad65;
 }
-.college-banner img {
-  display: block;
-  width: 100%;
-  max-width: 922px;
-  height: auto;
+.college-brand {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 22px);
+  padding: 17px clamp(16px, 3vw, 48px);
   margin-inline: auto;
+  max-width: 1920px;
+  color: inherit;
+  text-decoration: none;
 }
+.college-brand img { flex: 0 0 auto; width: clamp(38px, 5vw, 54px); height: auto; }
+.college-brand strong, .college-brand small { display: block; }
+.college-brand strong { font-size: clamp(16px, 2.35vw, 31px); font-weight: 800; line-height: 1.16; }
+.college-brand small { color: #eac68a; font-size: clamp(12px, 1.4vw, 16px); margin-top: 4px; }
+.college-brand:hover { color: #fff; }
+.college-brand:focus-visible { outline: 3px solid #eac68a; outline-offset: -4px; }
+@media (min-width: 768px) { .college-brand strong { white-space: nowrap; } }

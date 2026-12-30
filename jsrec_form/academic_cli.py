@@ -12,7 +12,7 @@ from . import auth
 from .applications import add_enrollment_sheets
 from .extensions import begin_write, db
 from .models import (
-    AcademicYear, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive, DepartmentHod, Faculty,
+    AcademicYear, AcademicYearArchive, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department, DepartmentArchive, DepartmentHod, Faculty,
     MentorAssignment, MentorGroup, Section, Semester, SemesterSheet, Student, StudentAcademicYear,
     StudentRegistration, YearLevel,
 )
@@ -120,8 +120,14 @@ def add_catalog(kind, values):
             raise ValueError("Enter an institutional staff code.")
     if kind == "department":
         data["code"] = data["code"].upper()
-    if kind in {"class", "hod"} and db.session.get(DepartmentArchive, data["department_id"]):
-        raise ValueError("Choose an available department.")
+    if kind in {"class", "hod"}:
+        db.session.execute(select(Department.id).where(
+            Department.id == data["department_id"],
+        ).with_for_update()).scalar_one()
+        if db.session.get(DepartmentArchive, data["department_id"]):
+            raise ValueError("Choose an available department.")
+    if kind in {"class", "semester"} and db.session.get(AcademicYearArchive, data["academic_year_id"]):
+        raise ValueError("Choose an available academic year.")
     if kind in ("year", "semester"):
         start, end = data["starts_on"], data["ends_on"]
         if start >= end:
@@ -192,7 +198,9 @@ def add_roster_student(identifier, name, email, class_key, start, group_key):
     folder = lookup(ClassFolder, class_key)
     year = folder.academic_year
     db.session.execute(select(AcademicYear.id).where(AcademicYear.id == year.id).with_for_update())
-    if folder.archived_at or not year.starts_on <= start < year.ends_on:
+    if (folder.archived_at or db.session.get(AcademicYearArchive, year.id)
+            or db.session.get(DepartmentArchive, folder.department_id)
+            or not year.starts_on <= start < year.ends_on):
         raise ValueError(f"{identifier}: choose an active class and a date within its academic year.")
     student = db.session.scalar(select(Student).where(func.upper(Student.registration_number) == identifier).with_for_update())
     if student is None:

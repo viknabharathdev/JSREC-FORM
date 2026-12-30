@@ -72,10 +72,16 @@ def institution(monkeypatch, tmp_path):
     return app, passwords
 
 
-def sign_in(client, role, identifier, password):
+def sign_in(client, role, identifier, password, *, confirm_department=True):
     target = f"/{role}/login"
     client.get(target)
-    return post(client, target, identifier=identifier, password=password)
+    result = post(client, target, identifier=identifier, password=password)
+    if confirm_department and result.location == "/staff/department":
+        with client.application.app_context():
+            department = db.session.scalar(select(Account.department_id).where(Account.identifier == identifier))
+        if department is not None:
+            assert post(client, result.location, department_id=department, confirm="yes").status_code == 303
+    return result
 
 
 def unlock(app, identifier):

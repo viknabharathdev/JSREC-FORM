@@ -1,6 +1,7 @@
 {% extends "workspace/layout.html" %}
 {% from "workspace/components.html" import csrf_field %}
 {% block page_title %}{{ title }}{% endblock %}
+{% block crumbs %}{% if explorer_return() %}<a href="{{ explorer_return() }}">Current folder</a>{% endif %}<span aria-current="page">{{ title }}</span>{% endblock %}
 {% block workspace %}
 <header class="page-intro"><h1>{{ title }}</h1></header>
 <section class="panel">

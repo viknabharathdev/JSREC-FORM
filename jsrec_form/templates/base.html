@@ -13,9 +13,10 @@
   </head>
   <body class="bg-body-tertiary">
     <header class="college-banner">
-      <a href="{{ url_for('pages.home') }}">
-        <img src="{{ url_for('static', filename='images/college-header.webp') }}" width="922" height="123"
-             alt="Jai Shriram Engineering College (Autonomous), NBA and NAAC accredited">
+      <a class="college-brand" href="{{ url_for('pages.home') }}">
+        <img src="{{ url_for('static', filename='images/college-logo.svg') }}" width="56" height="56" alt="">
+        <span><strong>JAI SHRIRAM ENGINEERING COLLEGE</strong>
+          <small>Digital Leave &amp; On-Duty Management System</small></span>
       </a>
     </header>
     {% block body %}

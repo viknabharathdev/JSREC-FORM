@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Confirm your department · JSREC-FORM{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+<script src="{{ url_for('static', filename='portal.js') }}" defer></script>
+{% endblock %}
+{% block body %}
+<main id="main-content" class="portal-login">
+  <section class="portal-login-card">
+    <h1>Confirm your department</h1>
+    {% if setup and not assigned_id %}
+      <p role="status">Your request for {{ setup.department.name }} is awaiting administrator approval. Sign in again after approval.</p>
+    {% else %}
+      <p>{{ 'Select the department assigned to your staff account.' if assigned_id else 'Select the department you are authorized to join. An administrator will review your request.' }}</p>
+      <form class="portal-login-form" method="post" data-confirm-text="{{ 'Confirm this department? Future changes are managed by an administrator.' if assigned_id else 'Send this department request to an administrator?' }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="department-id">Department</label>
+        <select id="department-id" name="department_id" required>
+          <option value="">Choose a department</option>
+          {% for department in departments %}<option value="{{ department.id }}">{{ department.code }} · {{ department.name }}</option>{% endfor %}
+        </select>
+        <button class="portal-button" name="confirm" value="yes">{{ 'Confirm department' if assigned_id else 'Request approval' }}</button>
+      </form>
+    {% endif %}
+    <form method="post" action="{{ url_for('workspace.logout') }}" class="login-assistance">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="link-button">Sign out</button>
+    </form>
+  </section>
+</main>
+{% endblock %}

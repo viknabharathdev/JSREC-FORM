@@ -5,28 +5,56 @@
 <script src="{{ url_for('static', filename='portal.js') }}" defer></script>
 {% endblock %}
 {% block body %}
-<main class="portal-login" id="main-content">
-  <a class="portal-back" href="{{ url_for('pages.home') }}">← All portals</a>
-  <section class="portal-login-card">
+<main class="erp-login" id="main-content">
+  <section class="login-visual" aria-label="Institutional portal">
+    <a class="login-home" href="{{ url_for('pages.home') }}">← All portals</a>
+    <div><p class="erp-kicker">Institutional portal</p>
+      <h2>{{ {'student':'Student Services','faculty':'Faculty Workspace','hod':'Department Workspace','admin':'Institution Administration'}[role] }}</h2>
+      <p>{{ {'student':'Leave, On-Duty and semester records in one place.',
+             'faculty':'Manage your classes, mentees and review queue.',
+             'hod':'Oversee academic records and final approvals in your department.',
+             'admin':'Manage academic folders, staff access and student activation.'}[role] }}</p>
+    </div>
+    <img src="{{ url_for('static', filename='images/campus.svg') }}" width="700" height="340" alt="">
+  </section>
+  <section class="login-panel">
+    <a class="portal-text-link login-mobile-home" href="{{ url_for('pages.home') }}">← All portals</a>
     <h1>{{ label }} Login</h1>
     {% if available %}
       <p class="portal-muted">{{ 'Sign in with your college register number.' if role == 'student' else 'Sign in with your authorized administrator ID.' if role == 'admin' else 'Sign in with your institutional staff code.' }}</p>
       {% for category, message in get_flashed_messages(with_categories=true) %}<p class="notice {{ category }}" role="status">{{ message }}</p>{% endfor %}
       {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+      {% if remembered %}
+      <div class="remembered-account">
+        <strong>{{ remembered }}</strong><span>{{ label }} · Remembered User ID</span>
+        <div class="actions">
+          <a href="{{ url_for('pages.login', role=role, switch=1) }}">Switch account</a>
+          <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="link-button" name="action" value="forget">Forget this account</button>
+          </form>
+        </div>
+      </div>
+      {% endif %}
       <form class="portal-login-form" method="post">
         <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% if remembered %}<input type="hidden" id="identifier" name="identifier" value="{{ remembered }}">
+        {% else %}
         <label for="identifier">{{ 'Register number' if role == 'student' else 'Administrator ID' if role == 'admin' else 'Staff code' }}</label>
         <input id="identifier" name="identifier" value="{{ code }}" autocomplete="username" maxlength="48"
                autocapitalize="characters" spellcheck="false" required>
+        {% endif %}
         <label for="password">Password</label>
         <div class="password-field">
           <input id="password" type="password" name="password" autocomplete="current-password" maxlength="256" required>
           <button type="button" data-password-toggle aria-controls="password" hidden>Show password</button>
         </div>
+        {% if not demo %}<label class="remember-option"><input name="remember" type="checkbox" value="yes"{% if remembered %} checked{% endif %}> Remember my User ID on this device</label>{% endif %}
         <button class="portal-button" type="submit">Sign in</button>
       </form>
-      {% if role == 'student' and not demo %}<p><a href="{{ url_for('pages.signup') }}">Student Sign Up</a></p>{% endif %}
-      {% if not demo %}<p><a href="{{ url_for('pages.recover_account') }}">Account recovery</a></p>{% endif %}
+      <div class="login-assistance">
+        {% if role == 'student' and not demo %}<a href="{{ url_for('pages.signup') }}">First-Time Account Activation</a>{% endif %}
+        {% if not demo %}<a href="{{ url_for('pages.recover_account') }}">Account assistance</a>{% endif %}
+      </div>
     {% else %}
       <p>Sign-in is unavailable in this environment.</p>
     {% endif %}

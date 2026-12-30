@@ -1,8 +1,9 @@
 {% extends "workspace/layout.html" %}
 {% from "workspace/components.html" import csrf_field %}
 {% block page_title %}Roster import{% endblock %}
+{% block crumbs %}{% if explorer_return() %}<a href="{{ explorer_return() }}">Current folder</a>{% endif %}<span aria-current="page">Roster import</span>{% endblock %}
 {% block workspace %}
-<header class="page-intro"><h1>Roster import</h1></header>
+<header class="page-intro"><div><h1>Roster import</h1>{% if folder %}<p>{{ folder.name }} · Class ID {{ folder.id }}</p>{% endif %}</div></header>
 <section class="panel">
   {% if errors %}<ul class="notice danger" role="alert">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
   {% if draft %}
@@ -12,7 +13,7 @@
     <thead><tr><th scope="col">Register number</th><th scope="col">Name</th><th scope="col">Verified email</th><th scope="col">Class ID</th><th scope="col">Start date</th><th scope="col">Mentor group ID</th></tr></thead>
     <tbody>{% for code, name, email, class_id, start, group in sample %}<tr><td>{{ code }}</td><td>{{ name }}</td><td>{{ email }}</td><td>{{ class_id }}</td><td>{{ start }}</td><td>{{ group or "—" }}</td></tr>{% endfor %}</tbody>
   </table></div>
-  <form class="actions" method="post" action="{{ url_for('admin.confirm_roster', draft_id=draft) }}">
+  <form class="actions" method="post" action="{{ url_for('admin.confirm_roster', draft_id=draft, **request.args) }}">
     {{ csrf_field(csrf) }}
     <button class="button primary" name="action" value="import">Confirm import</button>
     <button class="button secondary" name="action" value="cancel">Discard draft</button>

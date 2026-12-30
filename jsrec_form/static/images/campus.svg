@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 340" fill="none">
+  <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#75a1d0" stop-opacity=".35"/><stop offset="1" stop-color="#dbeaff" stop-opacity=".03"/></linearGradient></defs>
+  <rect width="700" height="340" rx="22" fill="url(#sky)"/>
+  <circle cx="539" cy="79" r="39" fill="#efc474" opacity=".9"/>
+  <path d="M0 244 139 137l122 85 150-108 182 102 107-62v186H0Z" fill="#638db7" opacity=".38"/>
+  <path d="M0 279 150 222l144 57 138-63 160 63 108-42v103H0Z" fill="#173d64" opacity=".8"/>
+  <path d="M119 283V166h135v117m192 0V166h135v117" fill="#366798" stroke="#b6cde4" stroke-width="2"/>
+  <path d="M224 283V150l126-71 126 71v133" fill="#285988" stroke="#c3daf1" stroke-width="2"/>
+  <path d="m205 154 145-82 146 82M276 283v-94h148v94m-76-114v114" stroke="#f3d9a4" stroke-width="3"/>
+  <g stroke="#d7e7f5" stroke-width="2" opacity=".8"><path d="M140 194h64m-64 27h64m-64 27h64m292-54h64m-64 27h64m-64 27h64"/>
+  <path d="M173 189v64m352-64v64"/></g>
+  <path d="M89 284h522M64 300h572M122 316h456" stroke="#87b3d8" stroke-width="2" opacity=".73"/>
+</svg>

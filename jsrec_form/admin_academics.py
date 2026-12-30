@@ -5,6 +5,7 @@ import csv
 from hashlib import sha256
 import json
 from io import StringIO
+import re
 
 from flask import Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 from itsdangerous import BadData, URLSafeTimedSerializer
@@ -20,9 +21,9 @@ from .admin import admin, lock_actor, protected, require_scope
 from .extensions import begin_write, db
 from .institutional import record_event
 from .models import (
-    AcademicYear, Account, Application, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department,
+    AcademicYear, AcademicYearArchive, Account, Application, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department,
     DepartmentArchive, DepartmentHod, Faculty, InstitutionalSetting, MentorAssignment, MentorGroup,
-    RosterImportDraft, Section, Semester, SemesterNumber, Student, StudentRegistration, YearLevel,
+    RosterImportDraft, Section, Semester, SemesterArchive, SemesterNumber, StaffDepartmentSetup, Student, StudentRegistration, YearLevel,
     StudentRegistration, YearLevel,
 )
 from .registration import verified_email
@@ -88,9 +89,17 @@ def commit_change(action, subject, actor):
     db.session.commit()
 
 
-def changed(section, message):
+def explorer_return():
+    trail = request.args.get("browse")
+    if trail is not None and re.fullmatch(r"(?:[1-9][0-9]{0,9}(?:/[1-9][0-9]{0,9}){0,4})?", trail):
+        return url_for("admin.explorer", trail=trail, view=request.args.get("browse_view", "grid"),
+                       archived=request.args.get("archived"))
+    return None
+
+
+def changed(section, message, fallback=None):
     flash(message, "success")
-    return redirect(url_for("admin.section", section=section), code=303)
+    return redirect(explorer_return() or fallback or url_for("admin.section", section=section), code=303)
 
 
 def form_error(error):
@@ -122,7 +131,7 @@ def add_record(kind):
             db.session.rollback()
             return form(f"Add {TITLES[kind].lower()}", fields, request.form, form_error(error)), 422
         return changed(destination, f"{TITLES[kind]} added.")
-    return form(f"Add {TITLES[kind].lower()}", fields)
+    return form(f"Add {TITLES[kind].lower()}", fields, request.args)
 
 
 @admin.route("/academic/<kind>/<int:record_id>/edit", methods=["GET", "POST"])
@@ -176,21 +185,37 @@ def edit_record(kind, record_id):
 @admin.post("/academic/<kind>/<int:record_id>/archive")
 @protected("academic", fresh=True)
 def archive(kind, record_id):
-    if kind not in {"department", "class"}:
+    models = {"department": (Department, "departments"), "class": (ClassFolder, "classes"),
+              "year": (AcademicYear, "years"), "semester": (Semester, "semesters")}
+    if kind not in models:
         abort(404)
     begin_write()
     actor = lock_actor("academic")
-    model = Department if kind == "department" else ClassFolder
+    model, destination = models[kind]
     row = db.first_or_404(select(model).where(model.id == record_id).with_for_update())
+    archive_model, foreign_key = {"department": (DepartmentArchive, "department_id"),
+                                  "semester": (SemesterArchive, "semester_id"),
+                                  "year": (AcademicYearArchive, "academic_year_id")}.get(kind, (None, None))
+    if request.form.get("action") == "restore":
+        if kind in {"class", "semester"} and db.session.get(AcademicYearArchive, row.academic_year_id):
+            abort(409, "Restore the parent academic year first.")
+        if kind == "class":
+            if db.session.get(DepartmentArchive, row.department_id):
+                abort(409, "Restore the parent department first.")
+            row.archived_at = None
+        else:
+            archive_record = db.session.get(archive_model, row.id)
+            if archive_record:
+                db.session.delete(archive_record)
+        commit_change("academic_restored", f"{kind}:{record_id}", actor)
+        return changed(destination, "Folder restored.")
     if kind == "department":
         linked_classes = select(ClassFolder.id).join(AcademicYear).where(
             ClassFolder.department_id == row.id, ClassFolder.archived_at.is_(None), AcademicYear.ends_on > today()
         )
         if db.session.scalar(linked_classes.limit(1)):
             return changed("departments", "Archive the department's current and future classes first.")
-        if not db.session.get(DepartmentArchive, row.id):
-            db.session.add(DepartmentArchive(department_id=row.id, archived_at=auth.utc_now()))
-    else:
+    elif kind == "class":
         active_students = db.session.scalar(select(ClassEnrollment.id)
             .join(AcademicYear, ClassEnrollment.academic_year_id == AcademicYear.id).where(
             ClassEnrollment.class_folder_id == row.id, AcademicYear.ends_on > today(),
@@ -199,8 +224,13 @@ def archive(kind, record_id):
         if active_students:
             return changed("classes", "Transfer current or future enrollments before archiving this class.")
         row.archived_at = row.archived_at or auth.utc_now()
+    else:
+        if row.ends_on > today():
+            abort(409, "Only completed academic years and semesters can be archived.")
+    if archive_model and db.session.get(archive_model, row.id) is None:
+        db.session.add(archive_model(**{foreign_key: row.id}, archived_at=auth.utc_now()))
     commit_change("academic_archived", f"{kind}:{record_id}", actor)
-    return changed("departments" if kind == "department" else "classes", "Record archived.")
+    return changed(destination, "Record archived.")
 
 
 @admin.route("/academic/cohort", methods=["GET", "POST"])
@@ -312,37 +342,52 @@ def provision_account():
             db.session.rollback()
             return form("Provision account", fields, request.form, form_error(error)), 422
         return changed("accounts", "Inactive account created. Activate it after verifying the assignment.")
-    return form("Provision account", fields)
+    return form("Provision account", fields, request.args)
 
 
 @admin.route("/accounts/<int:account_id>/permissions", methods=["GET", "POST"])
 @protected("accounts")
 def faculty_permissions(account_id):
-    fields = [select_field("department", "Class management department", Department, True),
-              text_field("mentor", "Allow mentor group management", "checkbox", True)]
+    account = db.first_or_404(select(Account).where(
+        Account.id == account_id, Account.role.in_(("faculty", "hod"))))
+    fields = [select_field("department", "Authorized department", Department, account.role == "faculty")]
+    if account.role == "faculty":
+        fields.append(text_field("mentor", "Allow mentor group management", "checkbox", True))
     if request.method == "POST":
         require_scope("accounts", fresh=True)
         db.session.rollback()
         begin_write()
         actor = lock_actor("accounts")
         account = db.first_or_404(select(Account).where(
-            Account.id == account_id, Account.role == "faculty").with_for_update())
+            Account.id == account_id, Account.role.in_(("faculty", "hod"))).with_for_update())
         try:
             department_id = request.form.get("department", "")
             department = lookup(Department, department_id) if department_id else None
             if department and db.session.get(DepartmentArchive, department.id):
                 raise ValueError("Choose an available department.")
+            if account.role == "hod":
+                mapped = db.session.get(DepartmentHod, department.id) if department else None
+                if not mapped or mapped.faculty_id != account.faculty_id:
+                    raise ValueError("Assign this staff profile as HOD of the department first.")
+            previous = account.department_id
             account.department_id = department.id if department else None
-            account.mentor_enabled = request.form.get("mentor") == "on"
+            account.mentor_enabled = account.role == "faculty" and request.form.get("mentor") == "on"
+            if previous != account.department_id:
+                setup = db.session.get(StaffDepartmentSetup, account.id)
+                if setup:
+                    db.session.delete(setup)
+                record_event("staff_department_assigned",
+                             f"account:{account.id}:{previous}->{account.department_id}", actor.id)
             auth.revoke_sessions(account.id)
             commit_change("faculty_permissions_set", f"account:{account.id}", actor)
         except (ValueError, IntegrityError) as error:
             db.session.rollback()
             return form("Faculty permissions", fields, request.form, form_error(error)), 422
         return changed("accounts", "Faculty permissions updated. Existing sessions were revoked.")
-    account = db.first_or_404(select(Account).where(Account.id == account_id, Account.role == "faculty"))
+    setup = db.session.get(StaffDepartmentSetup, account.id)
     return form("Faculty permissions", fields, {
-        "department": account.department_id, "mentor": "on" if account.mentor_enabled else "",
+        "department": account.department_id or (setup.department_id if setup else None),
+        "mentor": "on" if account.mentor_enabled else "",
     })
 
 
@@ -357,7 +402,7 @@ def roster_template():
                     headers={"Content-Disposition": 'attachment; filename="student-roster-template.csv"'})
 
 
-def validate_roster(content):
+def validate_roster(content, folder_id=None):
     rows = list(roster_rows(StringIO(content)))
     if not rows:
         raise ValueError("Add at least one student row.")
@@ -365,6 +410,8 @@ def validate_roster(content):
     for index, row in enumerate(rows, start=2):
         try:
             with db.session.begin_nested():
+                if folder_id is not None and int(row[3]) != folder_id:
+                    raise ValueError(f"Use class ID {folder_id} for this import.")
                 add_roster_student(*row)
                 db.session.flush()
         except (ValueError, IntegrityError) as error:
@@ -378,28 +425,32 @@ def validate_roster(content):
 @admin.route("/academic/roster", methods=["GET", "POST"])
 @protected("academic")
 def roster_import():
+    from .admin_explorer import explorer_nodes
+
+    nodes = explorer_nodes(request.args.get("browse")) if explorer_return() else ()
+    folder = nodes[4] if len(nodes) == 5 else None
     if request.method == "GET":
-        return render_template("admin/import.html")
+        return render_template("admin/import.html", folder=folder)
     require_scope("academic", fresh=True)
     upload = request.files.get("roster")
     if upload is None or not upload.filename.lower().endswith(".csv"):
-        return render_template("admin/import.html", errors=["Choose a UTF-8 CSV file."]), 422
+        return render_template("admin/import.html", folder=folder, errors=["Choose a UTF-8 CSV file."]), 422
     payload = upload.stream.read(CSV_LIMIT + 1)
     if len(payload) > CSV_LIMIT:
-        return render_template("admin/import.html", errors=["Choose a CSV of at most 1 MiB."]), 422
+        return render_template("admin/import.html", folder=folder, errors=["Choose a CSV of at most 1 MiB."]), 422
     try:
         content = payload.decode("utf-8-sig")
         if "\x00" in content:
             raise ValueError("Choose a plain-text CSV.")
         begin_write()
         lock_actor("academic")
-        rows, errors = validate_roster(content)
+        rows, errors = validate_roster(content, folder.id if folder else None)
     except (ValueError, csv.Error, UnicodeError) as error:
         errors = [str(error)]
     finally:
         db.session.rollback()
     if errors:
-        return render_template("admin/import.html", errors=errors), 422
+        return render_template("admin/import.html", folder=folder, errors=errors), 422
     begin_write()
     actor = lock_actor("academic")
     db.session.execute(delete(RosterImportDraft).where(RosterImportDraft.expires_at <= auth.utc_now()))
@@ -409,7 +460,7 @@ def roster_import():
     db.session.flush()
     draft_id = draft.id
     db.session.commit()
-    return render_template("admin/import.html", draft=draft_id, count=len(rows), sample=rows[:25])
+    return render_template("admin/import.html", draft=draft_id, count=len(rows), sample=rows[:25], folder=folder)
 
 
 @admin.post("/academic/roster/<int:draft_id>")
@@ -424,7 +475,7 @@ def confirm_roster(draft_id):
     if request.form.get("action") == "cancel":
         db.session.delete(draft)
         db.session.commit()
-        return redirect(url_for("admin.roster_import"), code=303)
+        return redirect(explorer_return() or url_for("admin.roster_import"), code=303)
     if request.form.get("action") != "import":
         abort(400)
     try:

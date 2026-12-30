@@ -8,7 +8,9 @@
 </section>
 <section class="panel">
   <h2>Payment records</h2>
-  <form class="form-grid" method="get"><label>Payment status<select name="status">
+  <form class="form-grid" method="get">
+  {% if request.args.get('class_id') %}<input type="hidden" name="class_id" value="{{ request.args.get('class_id') }}">{% endif %}
+  <label>Payment status<select name="status">
     {% for code,label in [('pending_verification','Awaiting verification'),('outstanding','Outstanding'),('verified','Verified'),('all','All payments')] %}
       <option value="{{ code }}"{% if status == code %} selected{% endif %}>{{ label }}</option>
     {% endfor %}

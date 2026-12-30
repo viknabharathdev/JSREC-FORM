@@ -8,6 +8,7 @@
 <section class="panel">
       <h2>Applications</h2>
     <form class="form-grid filters" method="get" aria-label="Filter applications">
+      {% if request.args.get('class_id') %}<input type="hidden" name="class_id" value="{{ request.args.get('class_id') }}">{% endif %}
       <label>Student name or register number<input type="search" name="q" value="{{ request.args.get('q','') }}" maxlength="160"></label>
       <label>Application type<select name="kind"><option value="">All types</option>
         {% for code, label in application_kinds.items() %}<option value="{{ code }}"{% if kind == code %} selected{% endif %}>{{ label }}</option>{% endfor %}

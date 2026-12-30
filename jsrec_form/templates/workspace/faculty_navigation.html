@@ -3,8 +3,8 @@
 {% set current = request.endpoint %}
 <nav class="student-links" aria-label="Faculty navigation">
   <a href="{{ url_for('workspace.faculty') }}"{% if current == 'workspace.faculty' and page == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
-  {% if roles.advisor %}<a href="{{ url_for('workspace.faculty_section', page='classes') }}"{% if page == 'classes' or current == 'workspace.class_detail' %} aria-current="page"{% endif %}>Class folders</a>{% endif %}
-  {% if roles.mentor %}<a href="{{ url_for('workspace.faculty_section', page='mentees') }}"{% if page == 'mentees' or current == 'workspace.group_detail' %} aria-current="page"{% endif %}>Mentee groups</a>{% endif %}
+  {% if roles.advisor %}<a href="{{ url_for('workspace.faculty_section', page='classes') }}"{% if page == 'classes' or current == 'workspace.class_detail' %} aria-current="page"{% endif %}>My Class</a>{% endif %}
+  {% if roles.mentor %}<a href="{{ url_for('workspace.faculty_section', page='mentees') }}"{% if page == 'mentees' or current == 'workspace.group_detail' %} aria-current="page"{% endif %}>My Mentees</a>{% endif %}
   {% for role, label in [('mentor','Mentor'), ('advisor','Advisor')] %}
     {% if stages[role] %}
       <a href="{{ url_for('workspace.review_inbox', stage=role) }}"{% if current in ('workspace.review_inbox','workspace.review_detail') and stage == role %} aria-current="page"{% endif %}>{{ label }} approvals</a>
