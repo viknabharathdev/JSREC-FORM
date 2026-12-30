@@ -76,7 +76,11 @@ export function AppShell() {
   const [error, setError] = useState(null);
   const capabilities = useResource(actor.role === 'faculty' ? '/faculty/capabilities' : null, location.key);
   const viewer = { ...actor, facultyRoles: capabilities.data };
-  const summary = useResource(actor.setupRequired ? null : '/notifications/summary', location.key);
+  const [poll,setPoll] = useState(0);
+  const summary = useResource(actor.setupRequired ? null : '/notifications/summary', location.key, poll);
+  useEffect(() => {
+    if (summary.data?.pollSeconds !== undefined) setPoll(summary.data.pollSeconds);
+  }, [summary.data?.pollSeconds]);
   const home = '/' + actor.role;
   const name = portals[actor.role].title;
   async function signOut() {

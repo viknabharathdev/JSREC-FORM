@@ -43,7 +43,7 @@ export function createApp(config, pool, logger = record => console.log(JSON.stri
     res.set('Cache-Control', 'no-store');
     if (!ready) throw new ApiError(503, 'database_unavailable',
       'MySQL 8.4 is unavailable or its schema is out of date. Check connection settings, the V2 migration, and signature import.');
-    respond(res, { status: 'ready', schema: '0018' });
+    respond(res, { status: 'ready', schema: '0018', v2Revision: 1 });
   });
   const security = apiSecurity(config, pool);
   api.use(security.context, security.csrf);
@@ -60,7 +60,7 @@ export function createApp(config, pool, logger = record => console.log(JSON.stri
   api.use('/student', studentRoutes(pool, config));
   api.use('/reviews', reviewRoutes(pool, config));
   api.use('/payments', paymentRoutes(pool));
-  api.use('/notifications', notificationRoutes(pool));
+  api.use('/notifications', notificationRoutes(pool, config));
   api.use(() => { throw notFound(); });
   app.use('/api/v1', api);
   app.use('/api', () => { throw notFound(); });

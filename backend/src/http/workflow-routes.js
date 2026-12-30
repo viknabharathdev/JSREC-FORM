@@ -174,7 +174,7 @@ export function paymentRoutes(pool) {
   return router;
 }
 
-export function notificationRoutes(pool) {
+export function notificationRoutes(pool, config) {
   const router = Router();
   router.use(authenticated());
   router.get('/', async (req, res) => {
@@ -184,8 +184,13 @@ export function notificationRoutes(pool) {
     [req.actor.id, Boolean(unread), (page - 1) * 30]);
     paginated(res, notices.map(notice => timestampFields(notice, ['created_at', 'read_at'])), page);
   });
-  router.get('/summary', async (req, res) => respond(res, await one(pool,
-    'SELECT COUNT(*) AS unread FROM notification WHERE account_id=? AND read_at IS NULL', [req.actor.id])));
+  router.get('/summary', async (req,res) => {
+    const [count,policy]=await Promise.all([
+      one(pool,'SELECT COUNT(*) AS unread FROM notification WHERE account_id=? AND read_at IS NULL',[req.actor.id]),
+      settings(pool,config),
+    ]);
+    respond(res,{...count,pollSeconds:policy.poll});
+  });
   router.post('/read-all', async (req, res) => {
     await transaction(pool, async db => {
       await lockedAccount(db, req.actor);

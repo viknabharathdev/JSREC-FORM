@@ -55,8 +55,8 @@ export function StudentDashboard() {
     </Welcome>
     {!data.canApply&&<BentoCard className="panel"><p className="muted">Leave and On-Duty submissions require an active semester and assigned reviewers. Contact the college office for help.</p></BentoCard>}
     <BentoGrid>
-      <Metric icon={CalendarClock} label="Leave entries remaining" value={data.remaining.leave} detail="Of 6 this semester"/>
-      <Metric icon={ClipboardList} label="On-Duty entries remaining" value={data.remaining.od} detail="Of 6 this semester" tone="violet"/>
+      <Metric icon={CalendarClock} label="Leave entries remaining" value={term?.sheet_id?data.remaining.leave:'—'} detail="Of 6 this semester"/>
+      <Metric icon={ClipboardList} label="On-Duty entries remaining" value={term?.sheet_id?data.remaining.od:'—'} detail="Of 6 this semester" tone="violet"/>
       <Metric icon={CheckCircle2} label="Pending requests" value={data.stats.pending} detail={`${data.stats.approved} approved · ${data.stats.rejected} rejected`} tone="green"/>
       <Metric icon={CircleDollarSign} label="Outstanding fines" value={money(data.fines.outstanding)} tone="amber"/>
     </BentoGrid>

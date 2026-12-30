@@ -1,43 +1,15 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Bell, CalendarClock, CheckCheck, CheckCircle2, CircleDollarSign, ClipboardList, PencilLine } from 'lucide-react';
-import { api, eventDate, money, useResource } from '../api.js';
+import { Bell, CheckCheck, ClipboardList, PencilLine } from 'lucide-react';
+import { api, eventDate, useResource } from '../api.js';
 import { useSession } from '../session.jsx';
-import { BentoCard, BentoGrid, Empty, Field, Metric, Notice, PageHeader, Pager, Skeleton, Status, usePager, useToast } from '../components/ui.jsx';
+import { BentoCard, Empty, Field, Notice, PageHeader, Pager, Skeleton, Status, usePager, useToast } from '../components/ui.jsx';
 import welcome from '../../../jsrec_form/static/images/dashboard-welcome.svg';
 
 export function Welcome({ title, description, children }) {
   return <BentoCard as="section" className="welcome"><div>
     <span className="hero-kicker"><ClipboardList size={16} /> Academic workspace</span>
     <h1>{title}</h1>{description && <p>{description}</p>}{children}</div><img alt="" src={welcome} /></BentoCard>;
-}
-
-export function HomeWorkspace() {
-  const { actor } = useSession();
-  const state = useResource(actor.role === 'student' ? '/student/dashboard' : null);
-  const data = state.data;
-  return <>
-    <Welcome title={`Welcome, ${actor.name}`} description={data?.term
-      ? [data.profile.registerNumber, data.term.department_code, data.term.class_name, data.term.semester].filter(Boolean).join(' · ')
-      : [actor.identifier, actor.departmentName].filter(Boolean).join(' · ')} />
-    {state.pending && <Skeleton />}
-    <Notice error={state.error} />
-    {data && <>
-      <BentoGrid>
-        <Metric label="Pending requests" icon={CalendarClock} value={data.stats.pending} />
-        <Metric label="Approved requests" icon={CheckCircle2} tone="green" value={data.stats.approved} />
-        <Metric label="Outstanding fines" icon={CircleDollarSign} tone="amber" value={money(data.fines.outstanding)} />
-        <Metric label="Remaining semester allowance" icon={ClipboardList} tone="violet" value={typeof data.remaining === 'number'
-          ? data.remaining : Object.values(data.remaining).join(' / ')} detail={typeof data.remaining === 'object' ? 'Leave / On-Duty' : undefined} />
-      </BentoGrid>
-      <BentoCard className="panel"><h2>Recent applications</h2>
-        {data.recent.length ? <ul className="record-list">{data.recent.map(item => <li key={item.id}>
-          <Link className="inline-link" to={`/student/applications/${item.id}`}>Application #{item.id}</Link>
-          <span>{item.kind === 'leave' ? 'Leave' : 'On-Duty'} · {eventDate(item.submitted_at)}</span><Status value={item.status} />
-        </li>)}</ul> : <Empty title="No applications yet" />}
-      </BentoCard>
-    </>}
-  </>;
 }
 
 const notificationLabels = {

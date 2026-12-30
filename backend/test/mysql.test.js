@@ -151,6 +151,12 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.equal((await studentSession.request('/auth/login/faculty', { identifier: author.code, password })).status, 401);
     await studentSession.login(author);
     assert.match((await one(pool, 'SELECT password_hash FROM account WHERE id=?', [author.account])).password_hash, /^scrypt:/);
+    const randomLogin=browser();
+    await randomLogin.refresh();
+    for(let attempt=0;attempt<5;attempt++) {
+      assert.equal((await randomLogin.request('/auth/login/student',{identifier:'UNKNOWN'+suffix,password})).status,401);
+    }
+    assert.equal((await randomLogin.request('/auth/login/student',{identifier:'UNKNOWN'+suffix,password})).status,429);
     const foreignStudent = browser();
     await foreignStudent.login(other);
     const staffSession = browser();
@@ -176,6 +182,21 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     const assignment=await staffSession.request(`/faculty/groups/${group}/students`,{identifier:crossCode});
     assert.equal(assignment.status,201,JSON.stringify(assignment.error));
     assert.equal((await staffSession.request(`/faculty/groups/${group}/lookup?identifier=${crossCode}`)).status,404);
+    const email=crossCode.toLowerCase()+'@institution.example';
+    await rows(pool,'INSERT INTO student_registration (student_id,college_email) VALUES (?,?)',[crossStudent,email]);
+    const invites=await administrator.request('/admin/invitations',{studentIds:[crossStudent]});
+    assert.equal(invites.status,201);
+    const invitation=invites.data[0].code;
+    const unregistered=browser();
+    await unregistered.refresh();
+    assert.equal((await unregistered.request('/auth/activate/verify',{invitation,email:'unverified@institution.example'})).status,422);
+    const placement=(await unregistered.request('/auth/activate/verify',{invitation,email})).data;
+    assert.equal(placement.department_id,otherDepartment);
+    const activate={password,confirmation:password,departmentId:otherDepartment,yearLevelId:level,sectionId:section};
+    assert.equal((await unregistered.request('/auth/activate',{...activate,departmentId:department})).status,422);
+    assert.equal(await one(pool,'SELECT id FROM account WHERE student_id=?',[crossStudent]),null);
+    assert.equal((await unregistered.request('/auth/activate',activate)).status,201);
+    assert.equal((await unregistered.request('/auth/activate/verify',{invitation,email})).status,422);
     const input = { kind: 'leave', date: day, description: 'Synthetic test leave' };
     const attempts = await Promise.all([studentSession.request('/student/applications', input),
       studentSession.request('/student/applications', input)]);
@@ -218,6 +239,10 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.notEqual(updated.data.id,adviser.signature);
     const after=(await studentSession.request(`/student/applications/${application}/signatures/mentor`)).bytes;
     assert.deepEqual(before,after);
+    await assert.rejects(rows(pool,'UPDATE signature_version_image SET content=content WHERE version_id=?',[adviser.signature]),
+      {code:'ER_SIGNAL_EXCEPTION'});
+    await assert.rejects(rows(pool,'UPDATE approval_decision SET remarks=remarks WHERE application_id=?',[application]),
+      {code:'ER_SIGNAL_EXCEPTION'});
     assert.equal((await foreignStudent.request(`/student/applications/${application}/signatures/mentor`)).status,404);
     assert.equal((await wrongHod.request(`/signatures/review/hod/${application}/mentor`)).status,404);
 
@@ -259,6 +284,19 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       assert.equal(more.filter(item=>item.status===201).length,kind==='leave'?5:6);
       assert.equal(more.filter(item=>item.status===409).length,kind==='leave'?2:1);
     }
+    const recovered=await administrator.request(`/admin/accounts/${other.account}/recovery`,{});
+    assert.equal(recovered.status,201);
+    await rows(pool,'UPDATE account_recovery SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 MINUTE WHERE account_id=?',[other.account]);
+    const reset=browser();
+    await reset.refresh();
+    const replacement=randomBytes(20).toString('hex');
+    const change={identifier:other.code,code:recovered.data.code,password:replacement,confirmation:replacement};
+    assert.equal((await reset.request('/auth/recover',change)).status,422);
+    const reissued=await administrator.request(`/admin/accounts/${other.account}/recovery`,{});
+    assert.equal((await reset.request('/auth/recover',{...change,code:reissued.data.code})).status,200);
+    assert.equal((await foreignStudent.request('/auth/session')).status,401);
+    await reset.refresh();
+    assert.equal((await reset.request('/auth/recover',{...change,code:reissued.data.code})).status,422);
     await rows(pool, 'UPDATE account SET active=0 WHERE id=?', [author.account]);
     assert.equal((await studentSession.request('/student/dashboard')).status, 401);
   });

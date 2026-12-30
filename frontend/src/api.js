@@ -35,16 +35,27 @@ export async function api(path, options = {}) {
   return fetchJson(path, { method, headers, body: binary ? options.body : JSON.stringify(options.body ?? {}) });
 }
 
-export function useResource(path, version = 0) {
+export function useResource(path, version = 0, pollSeconds = 0) {
   const [state, setState] = useState({ pending: true });
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
-    api(path, { signal: controller.signal })
-      .then(result => setState({ ...result, pending: false, path, version }))
-      .catch(error => { if (error.name !== 'AbortError') setState({ error, pending: false, path, version }); });
-    return () => controller.abort();
-  }, [path, version]);
+    let fetching = false;
+    function load(background = false) {
+      if (fetching || (background && (document.hidden || document.querySelector('dialog[open]') ||
+          document.activeElement?.matches('input, select, textarea, [contenteditable=true]')))) return;
+      fetching = true;
+      api(path, { signal: controller.signal })
+        .then(result => setState({ ...result, pending: false, path, version }))
+        .catch(error => {
+          if (error.name !== 'AbortError' && !background) setState({ error, pending: false, path, version });
+        })
+        .finally(() => { fetching = false; });
+    }
+    load();
+    const timer = pollSeconds ? setInterval(() => load(true), pollSeconds * 1000) : null;
+    return () => { controller.abort(); if (timer) clearInterval(timer); };
+  }, [path, version, pollSeconds]);
   return !path ? { pending: false } : state.path === path && state.version === version ? state : { pending: true };
 }
 

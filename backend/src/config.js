@@ -21,6 +21,7 @@ const environment = z.object({
   JSREC_AUTH_SESSION_MINUTES: integer(480, 5, 1440),
   JSREC_STUDENT_SESSION_MINUTES: integer(undefined, 5, 14400).optional(),
   JSREC_AUTH_NETWORK_ATTEMPTS: integer(120, 10, 10000),
+  JSREC_POLL_SECONDS: integer(30, 0, 300).refine(value => value === 0 || value >= 5),
   JSREC_FINE_MAX_AMOUNT: z.string().regex(/^[0-9]{1,8}(?:\.[0-9]{1,2})?$/).refine(value => Number(value) > 0).default('99999999.99'),
   JSREC_SIGNATURE_DIRECTORY: z.string().min(1).optional(),
 });
@@ -40,16 +41,13 @@ export function loadConfig(env = process.env) {
   if (secure && !['localhost', '127.0.0.1', '::1'].includes(e.MYSQL_HOST) && !e.MYSQL_SSL_CA) {
     throw new Error('Set MYSQL_SSL_CA for a remote production MySQL server.');
   }
-  if (secure && !e.JSREC_SIGNATURE_DIRECTORY) {
-    throw new Error('Set JSREC_SIGNATURE_DIRECTORY to the private persistent signature directory.');
-  }
 
   return {
     secure, secret: e.SECRET_KEY, host: e.JSREC_HOST, port: e.JSREC_PORT,
     origin: origin.origin, trustedHops: e.JSREC_TRUSTED_PROXY_HOPS,
     sessionMinutes: e.JSREC_AUTH_SESSION_MINUTES, networkAttempts: e.JSREC_AUTH_NETWORK_ATTEMPTS,
     studentSessionMinutes: e.JSREC_STUDENT_SESSION_MINUTES ?? e.JSREC_AUTH_SESSION_MINUTES,
-    fineMax: e.JSREC_FINE_MAX_AMOUNT,
+    fineMax: e.JSREC_FINE_MAX_AMOUNT, pollSeconds: e.JSREC_POLL_SECONDS,
     signatureDirectory: resolve(root, e.JSREC_SIGNATURE_DIRECTORY ?? 'instance/signatures'),
     staticDirectory: resolve(root, 'frontend/dist'),
     database: {

@@ -27,6 +27,21 @@ Keep the Alembic `0018` schema and the V1 reference throughout acceptance. V2 re
 
 UI reference checked at MNC Career Navigator revision `c42768eac476cbbae8bda22556f07900aba2860a`. Adapt the Bento grid and cards, typography, color tokens, editable form grids, navigation, and feedback patterns. Retain the JSREC artwork and institutional workflows.
 
+### V2 integration verification
+
+The V2 Node suite passed six checks on MySQL 8.4.13. The scoped integration test covers V1 hashes, verified class selection and single-use enrollment, session and recovery revocation, exact-register cross-department mentorship, concurrent limits and approvals, advisor-only fines, immutable BLOB signatures, and revocable PDF downloads. The V1 reference passed 115 cases on SQLite and 115 on MySQL. A MySQL restore retained Alembic 0018, V2 revision 1, 21 triggers, four verified signature versions, and all three download permission events. Linux Chromium verified the full four-portal flow at 1920 × 1080, 1366 × 768, 768 × 1024, and 390 × 844.
+
+The localhost benchmark used synthetic MySQL records, 10% application volume, and medians from five HTTP requests after warm-up. Directory responses are paginated and their SQL statement counts stayed constant across the three fixture sizes.
+
+| Request | 100 students | 1,000 students | 5,000 students |
+| --- | ---: | ---: | ---: |
+| Administrator class roster | 17 ms | 64 ms | 66 ms |
+| Faculty dashboard | 25 ms | 44 ms | 62 ms |
+| Faculty class directory | 14 ms | 15 ms | 91 ms |
+| Mentor inbox | 9 ms | 7 ms | 29 ms |
+| HOD student directory | 7 ms | 11 ms | 70 ms |
+| Official PDF preview | 550 ms | 454 ms | 431 ms |
+
 ### V2 backend verification
 
 With Node.js 24 and an isolated V1 restore at revision 0018, copy `.env.example` to `.env`, set its MySQL values and a private `SECRET_KEY`, then run `npm ci`, `npm run db:migrate`, `npm run signatures:import`, and `npm run dev --workspace backend`. Point `JSREC_SIGNATURE_DIRECTORY` at the verified V1 signature backup for import. `npm run signatures:export` recreates hash-verified private files for an authorized V1 rollback. Check `GET /api/v1/ready`. The API includes institutional authentication, account lifecycle, student dashboard and submissions, approver and payment inboxes, transactional decisions, and notifications.
@@ -346,6 +361,7 @@ CP-018 verification covered 109 SQLite tests, the 108-test MySQL 8.4.13 suite, a
 | CP-020.5 | Student dashboard, single-date forms, separate allowances, payments, and shared semester records | Focused checks passed |
 | CP-020.6 | Faculty and HOD workspaces, exact-register mentorship, sequential reviews, advisor fines, and signature settings | Focused checks passed |
 | CP-020.7 | Original PDF template, English/Tamil shaping, advisor download permissions, and signed record exports | Focused checks passed |
-| CP-020.8–CP-020.9 | Full integration checks and release preparation | Pending |
+| CP-020.8 | Restored-MySQL integration, authorization, browser and PDF verification, and performance | Verified |
+| CP-020.9 | Operator setup and release preparation | Pending |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

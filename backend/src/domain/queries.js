@@ -17,7 +17,7 @@ export async function settings(db, config) {
     WHERE \`key\` IN ('FINE_MAX_AMOUNT','POLL_SECONDS','PAUSED_YEAR','PAUSED_SEMESTER')`);
   const stored = Object.fromEntries(entries.map(record => [record.key, record.value]));
   return {
-    fineMax: stored.FINE_MAX_AMOUNT ?? config.fineMax, poll: Number(stored.POLL_SECONDS ?? 30),
+    fineMax: stored.FINE_MAX_AMOUNT ?? config.fineMax, poll: Number(stored.POLL_SECONDS ?? config.pollSeconds ?? 30),
     pausedYear: Number(stored.PAUSED_YEAR ?? 0), pausedSemester: Number(stored.PAUSED_SEMESTER ?? 0),
   };
 }

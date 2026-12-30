@@ -146,6 +146,7 @@
 .approval-timeline { list-style:none; padding:0; margin:.9rem 0 0; }
 .approval-timeline li { position:relative; display:grid; grid-template-columns:17px minmax(0,1fr) auto; gap:.65rem; padding:.7rem .15rem 1rem; border-bottom:1px solid var(--border); }
 .approval-timeline li:last-child { border-bottom:0; }
+.approval-timeline .status { align-self:start; }
 .timeline-dot { width:12px; height:12px; margin-top:.32rem; border:2px solid var(--muted); border-radius:50%; }
 .approval-timeline .approve .timeline-dot { background:var(--success); border-color:var(--success); }
 .approval-timeline .reject .timeline-dot { background:var(--danger); border-color:var(--danger); }

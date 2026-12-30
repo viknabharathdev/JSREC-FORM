@@ -7,6 +7,8 @@ const path = '/api/v1';
 
 export function security(config, pool) {
   const prefix = config.secure ? '__Secure-' : '';
+  const origins = new Set([config.origin]);
+  if (!config.secure) origins.add('http://127.0.0.1:' + config.port);
   const base = { path, httpOnly: true, secure: config.secure, sameSite: 'lax' };
   const name = key => prefix + 'jsrec-v2-' + key;
   const set = (res, key, value, maxAge) => res.cookie(name(key), value, { ...base, maxAge });
@@ -33,7 +35,7 @@ export function security(config, pool) {
       if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
       const submitted = req.get('X-CSRF-Token');
       const origin = req.get('origin');
-      if ((origin && origin !== config.origin) || !equal(submitted, req.cookieValue('csrf')) ||
+      if ((origin && !origins.has(origin)) || !equal(submitted, req.cookieValue('csrf')) ||
           unsign(config.secret, 'csrf', submitted)?.[0] !== (req.actor?.digest ?? 'anonymous')) {
         throw forbidden('The form session expired. Refresh and try again.');
       }
