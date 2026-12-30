@@ -10,11 +10,6 @@
 {% set workspace_label = {"student":"Student portal", "faculty":"Faculty portal", "hod":"HOD portal", "admin":"Admin portal"}[g.identity.workspace] %}
 {% set drawer_id = g.identity.workspace ~ "-menu" %}
 {% block title %}{% block page_title %}Academic workspace{% endblock %} · JSREC-FORM{% endblock %}
-{% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='workspace.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
-<script src="{{ url_for('static', filename='portal.js') }}" defer></script>
-{% endblock %}
 {% block body %}
 <a class="skip" href="#main-content">Skip to content</a>
 {% if student_layout %}
@@ -41,13 +36,13 @@
       <span class="student-topbar-label">{{ workspace_label }}</span>
       <div class="top-actions">
         {% if student_layout %}
-        <a class="student-profile-link" href="{{ url_for('workspace.student_section', page='profile') }}" aria-label="Open profile for {{ g.identity.name }}">{{ g.identity.name }}</a>
+        <a class="student-profile-link" href="{{ url_for('workspace.student_section', page='profile') }}" aria-label="Open profile for {{ g.identity.name }}">{{ erp_icon('person') }}<span>{{ g.identity.name }}</span></a>
         {% elif staff_portal %}
-        <a class="student-profile-link" href="{{ url_for('workspace.faculty_section', page='profile') }}">{{ g.identity.name }}</a>
+        <a class="student-profile-link" href="{{ url_for('workspace.faculty_section', page='profile') }}">{{ erp_icon('person') }}<span>{{ g.identity.name }}</span></a>
         {% elif admin_layout %}
-        <a class="student-profile-link" href="{{ url_for('admin.profile') }}">{{ g.identity.name }}</a>
+        <a class="student-profile-link" href="{{ url_for('admin.profile') }}">{{ erp_icon('person') }}<span>{{ g.identity.name }}</span></a>
         {% else %}
-        <a class="student-profile-link" href="{{ url_for('workspace.hod_section', page='profile') }}">{{ g.identity.name }}</a>
+        <a class="student-profile-link" href="{{ url_for('workspace.hod_section', page='profile') }}">{{ erp_icon('person') }}<span>{{ g.identity.name }}</span></a>
         {% endif %}
       </div>
     </header>
@@ -61,7 +56,7 @@
         <div data-live="notification-summary" data-summary-url="{{ url_for('workspace.notification_summary') }}">
           {% set unread = unread_count() %}
           <a class="notification-link" href="{{ url_for('workspace.notification_inbox') }}"{% if request.endpoint == 'workspace.notification_inbox' %} aria-current="page"{% endif %}>
-            Notifications <span data-unread aria-label="{{ unread }} unread"{% if not unread %} hidden{% endif %}>{{ unread }}</span>
+            {{ erp_icon('bell') }} Notifications <span data-unread aria-label="{{ unread }} unread"{% if not unread %} hidden{% endif %}>{{ unread }}</span>
           </a>
         </div>
         {% endif %}

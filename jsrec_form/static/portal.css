@@ -415,3 +415,157 @@
   .explorer-list .explorer-arrow { display: none; }
   .identity-action { margin-inline-start: 0; }
 }
+
+/* Shared editorial, form and data surfaces */
+:root {
+  --erp-control: 46px;
+  --erp-radius: 10px;
+  --erp-card-radius: 16px;
+  --erp-panel: #fff;
+  --erp-control-border: #9caec5;
+  --erp-focus: #99611c;
+  --erp-space: clamp(16px, 2.2vw, 28px);
+  --erp-shadow: 0 2px 5px #0e274707, 0 10px 28px #0e274708;
+}
+body { color: var(--portal-text); font-size: 16px; line-height: 1.55; }
+.portal-shell .workspace { --workspace-gutter: clamp(16px, 2.55vw, 42px); max-width: 1450px; padding: 18px var(--workspace-gutter) 42px; }
+.portal-shell .panel, .portal-login-card { background: var(--erp-panel); border-radius: var(--erp-card-radius); box-shadow: var(--erp-shadow); }
+.portal-shell .panel { padding: var(--erp-space); }
+.portal-shell .page-intro { margin: 0 0 20px; }
+.page-intro p, .editor-heading p, .login-panel > p { max-width: 72ch; color: var(--portal-muted); margin: 5px 0 0; }
+.portal-shell h3, .portal-login h3 { font-size: 18px; font-weight: 720; }
+.workspace-heading { align-items: center; margin-bottom: 17px; }
+.portal-shell .breadcrumbs { min-width: 0; margin: 0; font-size: 14px; gap: 6px 9px; }
+.breadcrumbs [aria-current] { font-weight: 700; color: var(--portal-text); }
+.portal-shell .topbar { padding-inline: var(--workspace-gutter, clamp(16px, 2.55vw, 42px)); }
+.top-actions { min-width: 0; }
+.student-profile-link { display: inline-flex; max-width: 100%; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--portal-line); border-radius: 24px; }
+.student-profile-link svg, .notification-link svg { width: 18px; height: 18px; flex: 0 0 18px; }
+.student-profile-link span { overflow-wrap: anywhere; }
+.student-links a { display: flex; align-items: center; gap: 9px; }
+.student-links a svg { width: 17px; height: 17px; flex: 0 0 17px; color: #b8cce8; }
+.portal-shell .student-links a[aria-current="page"] { background: #224878; box-shadow: inset 3px 0 var(--erp-gold); }
+.portal-shell .student-links a[aria-current="page"] svg { color: #f8d895; }
+.portal-shell .student-links a { font-size: 15px; }
+.editor-heading, .editor-card { max-width: 880px; }
+.editor-form .editor-grid, .decision-form {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(15px, 2.4vw, 28px); row-gap: 16px;
+  min-width: 0;
+}
+.editor-field, .decision-form > label, .form-grid > label { min-width: 0; }
+.editor-grid .full-field, .decision-form > :is(.form-footer, button, p, img, .field-error, fieldset, .full-field),
+.decision-form > label:is(:only-of-type, :has(textarea, input[type=file], input[type=checkbox])) { grid-column: 1 / -1; }
+.decision-form { justify-items: stretch; align-items: start; padding: 12px 0 0; }
+.decision-form > button { justify-self: start; }
+.review-actions .decision-form { grid-template-columns: minmax(0, 1fr); }
+.form-grid { gap: 12px; }
+.form-grid > label { flex-basis: max(140px, 16%); }
+.form-grid > label:has(input[type=search]) { flex-basis: min(260px, 100%); }
+.form-grid > label:has(input[type=checkbox]) { flex: 1 1 100%; }
+.editor-field label, .decision-form label, .form-grid label, .application-fields label, .portal-login-form label {
+  color: var(--portal-text); font-size: 15px; font-weight: 680; line-height: 1.45;
+}
+.editor-field label, .decision-form label, .form-grid label { display: block; }
+.editor-field .choice-field { display: flex; align-items: center; gap: 9px; }
+.required-mark, :is(.decision-form,.form-grid,.application-fields) label:has(:is(input:not([type=checkbox],[type=radio]),textarea,select):required):not(.field-label)::before {
+  color: #aa4342; font-weight: 750;
+}
+:is(.decision-form,.form-grid,.application-fields) label:has(:is(input:not([type=checkbox],[type=radio]),textarea,select):required):not(.field-label)::before { content: "* "; }
+:is(.editor-form,.decision-form,.form-grid,.application-fields,.portal-login-form,.explorer-search) :is(input:not([type=hidden],[type=checkbox],[type=radio]),select,textarea) {
+  display: block; width: 100%; max-width: 100%; min-width: 0;
+  min-height: var(--erp-control); padding: 10px 12px;
+  border: 1px solid var(--erp-control-border); border-radius: var(--erp-radius);
+  background-color: #fff; color: var(--portal-text); font: 400 16px/1.35 system-ui, sans-serif;
+}
+:is(.editor-form,.decision-form,.form-grid,.application-fields) label > :is(input:not([type=checkbox],[type=radio]),select,textarea),
+.editor-field > :is(input:not([type=checkbox]),select) { margin-top: 6px; }
+:is(.editor-form,.decision-form,.form-grid,.application-fields,.portal-login-form) select {
+  appearance: auto;
+  padding-inline-end: 10px;
+}
+:is(.editor-form,.decision-form,.form-grid,.application-fields,.portal-login-form) textarea { resize: vertical; }
+:is(.form-grid,.decision-form,.editor-form,.portal-login-form,.application-fields) input:is([type=checkbox],[type=radio]) {
+  width: 17px; height: 17px; min-height: 0; margin: 0 5px 0 0; padding: 0; vertical-align: middle; accent-color: var(--portal-blue);
+}
+:is(.decision-form,.editor-form) input[type=file] { padding: 4px; }
+:is(.decision-form,.editor-form) input[type=file]::file-selector-button {
+  min-height: 36px; margin-right: 9px; padding: 5px 11px; border: 0; border-radius: 7px; background: #eaf1fb; color: #234b81;
+}
+:is(.editor-form,.decision-form,.form-grid,.application-fields,.portal-login-form) :is(input,select,textarea)[aria-invalid="true"] {
+  border-color: #bc5458; background-color: #fff8f8;
+}
+:is(.portal-shell,.portal-login,.erp-login,.portal-drawer) :focus-visible { outline: 3px solid var(--erp-focus); outline-offset: 3px; }
+.field-hint,.field-error { margin: 6px 0 0; font-size: 14px; line-height: 1.45; }
+.application-fields .field-error { display: block; }
+.field-hint { color: var(--portal-muted); }
+.panel .field-error,.field-error { color: #912d36; font-weight: 620; }
+.year-range { padding: 7px 10px; border-radius: 7px; background: #eef4fc; }
+.form-footer {
+  display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--portal-line); padding-top: 16px; margin-top: 18px;
+}
+.form-footer > :last-child { margin-inline-start: auto; }
+.decision-form .form-footer,.application-fields .form-footer { margin-top: 2px; }
+.portal-shell .button,.portal-login .button,.portal-button { min-height: 44px; border-radius: var(--erp-radius); font-size: 15px; font-weight: 690; }
+.portal-login .button.secondary { display: inline-flex; align-items: center; padding: 8px 14px; border: 1px solid var(--portal-line); background: #eef4fc; color: #244b7a; }
+.portal-login .button.primary { padding: 8px 14px; background: var(--portal-blue); color: white; }
+.notice, .portal-login .notice, .login-panel .notice {
+  position: relative; padding: 10px 13px 10px 40px; border-radius: var(--erp-radius); border: 1px solid #c4d7f2;
+  background: #edf4ff; color: #224777; overflow-wrap: anywhere;
+}
+.notice::before { content: "i"; position: absolute; top: 10px; left: 13px; border: 1px solid currentColor; font-weight: 750; font-size: 12px; border-radius: 50%; width: 18px; height: 18px; text-align: center; line-height: 16px; }
+.notice.success { background: #e8f6ef; color: #18563c; border-color: #b8dbcc; }
+.notice.success::before { content: "✓"; }
+.notice.warning { background: #fff6df; color: #6c4810; border-color: #eed097; }
+.notice.warning::before,.notice.danger::before { content: "!"; }
+.notice.danger,.portal-login .notice.danger,.login-panel .notice.danger { background: #fff0f1; color: #852c36; border-color: #ebc7cd; }
+ul.notice { padding-inline-start: 57px; }
+.disclosure { border-radius: var(--erp-radius); margin: 12px 0; padding: 13px 15px; }
+.disclosure > summary { font-size: 15px; }
+.review-actions details { height: fit-content; }
+.application-modal { --bs-modal-width: min(700px, calc(100vw - 28px)); }
+.application-modal .modal-content { border-radius: var(--erp-card-radius); box-shadow: 0 16px 60px #0d1f4138; }
+.application-modal .modal-header,.application-modal .modal-body,.application-modal .modal-footer { padding: 16px var(--erp-space); }
+.application-modal .application-profile { margin-bottom: 18px; padding: 12px 15px; border: 1px solid var(--portal-line); }
+.application-fields { gap: 14px 16px; }
+.application-fields fieldset { min-width: 0; padding: 8px 10px; border: 1px solid var(--portal-line); border-radius: var(--erp-radius); }
+.application-fields fieldset label { display: inline-flex; gap: 3px; align-items: center; min-height: 36px; padding: 3px 7px; }
+.application-fields fieldset legend { padding-inline: 4px; }
+.application-modal .form-footer { margin: 0; border-top: 0; padding: 0; width: 100%; }
+.portal-shell .table { font-size: 15px; overflow-wrap: normal; }
+.portal-shell .table th { background: #eaf1fa; padding: .8rem .9rem; line-height: 1.3; text-align: start; white-space: nowrap; }
+.portal-shell .application-rows th { white-space: normal; overflow-wrap: anywhere; }
+.portal-shell .table td { padding: .72rem .9rem; overflow-wrap: anywhere; }
+.portal-shell .table-responsive { overscroll-behavior-inline: contain; }
+.portal-shell .table-responsive > table { min-width: 510px; }
+.table td:last-child { min-width: 8rem; }
+.table td:last-child form,.table td:last-child a { display: inline-block; margin: 3px 7px 3px 0; }
+.table td:last-child .button { min-height: 36px; padding: 5px 9px; font-size: 14px; white-space: normal; }
+.empty { color: var(--portal-muted); }
+.explorer-symbol { width: 51px; height: 51px; }
+.explorer-symbol svg { width: 29px; height: 29px; }
+.explorer-grid { gap: 15px; }
+.explorer-card { min-height: 166px; border-radius: var(--erp-card-radius); padding: 17px; background: #fff; }
+.explorer-card:focus-visible { background: #f1f6ff; }
+.explorer-card-title strong { font-size: 17px; }
+.explorer-card-title small { font-size: 14px; }
+.explorer-panel .explorer-search input { flex: 1; width: auto; }
+.login-panel .portal-login-form { margin-top: 17px; }
+.login-roles { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 19px; }
+.login-roles a { text-decoration: none; border: 1px solid var(--portal-line); border-radius: 8px; padding: 7px 10px; font-size: 14px; font-weight: 650; }
+.login-roles [aria-current] { background: #e6effc; border-color: #9bb7dc; color: #174579; }
+.portal-login { width: min(100%, 620px); max-width: 620px; }
+.portal-login-card .portal-login-form > label { margin: 8px 0 0; }
+.remembered-account { margin-top: 14px; border-left: 4px solid #5882bc; }
+@media (max-width: 640px) {
+  .editor-form .editor-grid,.decision-form,.application-fields { grid-template-columns: minmax(0, 1fr); row-gap: 13px; }
+  .portal-shell .topbar { gap: 8px; }
+  .form-grid { align-items: stretch; }
+  .form-grid > label { flex: 1 1 100%; }
+  .form-grid > .button,.form-grid > button { align-self: flex-end; }
+  .explorer-card { min-height: 145px; padding: 12px; }
+  .explorer-symbol { width: 43px; height: 43px; }
+  .explorer-symbol svg { width: 24px; height: 24px; }
+  .login-panel { padding: 23px; }
+}

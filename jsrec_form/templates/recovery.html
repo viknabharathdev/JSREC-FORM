@@ -1,6 +1,6 @@
 {% extends "base.html" %}
+{% from "workspace/components.html" import required_mark, form_footer %}
 {% block title %}Account recovery · JSREC-FORM{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">{% endblock %}
 {% block body %}
 <main class="portal-login" id="main-content">
   <a class="portal-back" href="{{ url_for('pages.home') }}">← All portals</a>
@@ -10,15 +10,15 @@
     {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
     <form method="post" class="portal-login-form">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <label for="identifier">Account identifier</label>
+      <label for="identifier">Account identifier {{ required_mark() }}</label>
       <input id="identifier" name="identifier" maxlength="48" autocomplete="username" required>
-      <label for="code">Recovery code</label>
+      <label for="code">Recovery code {{ required_mark() }}</label>
       <input id="code" name="code" maxlength="43" autocomplete="off" spellcheck="false" required>
-      <label for="password">New password</label>
+      <label for="password">New password {{ required_mark() }}</label>
       <input id="password" name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password" required>
-      <label for="confirmation">Confirm password</label>
+      <label for="confirmation">Confirm password {{ required_mark() }}</label>
       <input id="confirmation" name="confirmation" type="password" minlength="12" maxlength="256" autocomplete="new-password" required>
-      <button type="submit" class="portal-button">Reset password</button>
+      {{ form_footer('Reset password', url_for('pages.home')) }}
     </form>
   </section>
 </main>

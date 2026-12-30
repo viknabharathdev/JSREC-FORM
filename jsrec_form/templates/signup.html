@@ -1,9 +1,6 @@
 {% extends "base.html" %}
+{% from "workspace/components.html" import required_mark, form_footer %}
 {% block title %}First-Time Account Activation · JSREC-FORM{% endblock %}
-{% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
-<script src="{{ url_for('static', filename='portal.js') }}" defer></script>
-{% endblock %}
 {% block body %}
 <main class="portal-login" id="main-content">
   <a class="portal-back" href="{{ url_for('pages.login', role='student') }}">← Student login</a>
@@ -22,26 +19,26 @@
     <form class="portal-login-form" method="post">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="phase" value="register">
-      <label for="password">Password</label>
+      <label for="password">Password {{ required_mark() }}</label>
       <div class="password-field">
         <input type="password" name="password" id="password" autocomplete="new-password" minlength="12" maxlength="256" aria-describedby="password-feedback" required>
         <button type="button" data-password-toggle aria-controls="password" hidden>Show password</button>
       </div>
       <p id="password-feedback" class="portal-muted" data-password-strength role="status">Use at least 12 characters. A long, unique passphrase is a good choice.</p>
-      <label for="confirmation">Confirm password</label>
+      <label for="confirmation">Confirm password {{ required_mark() }}</label>
       <input type="password" name="confirmation" id="confirmation" autocomplete="new-password" minlength="12" maxlength="256" required>
-      <button class="portal-button" type="submit">Activate student account</button>
+      {{ form_footer('Activate student account', url_for('pages.login', role='student')) }}
     </form>
     {% elif configured %}
     <p>Enter the invitation issued by the college office and the college email on your verified roster entry.</p>
     <form class="portal-login-form" method="post">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="phase" value="verify">
-      <label for="email">College email</label>
+      <label for="email">College email {{ required_mark() }}</label>
       <input type="email" name="email" id="email" maxlength="254" autocomplete="email" required>
-      <label for="invitation">Invitation code</label>
+      <label for="invitation">Invitation code {{ required_mark() }}</label>
       <input name="invitation" id="invitation" maxlength="43" autocomplete="off" spellcheck="false" required>
-      <button class="portal-button" type="submit">Verify invitation</button>
+      {{ form_footer('Verify invitation', url_for('pages.login', role='student')) }}
     </form>
     {% else %}
     <p role="status">Account activation will open when the college office configures the academic roster.</p>

@@ -1,31 +1,53 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import csrf_field %}
+{% from "workspace/components.html" import csrf_field, form_footer, required_mark %}
 {% block page_title %}{{ title }}{% endblock %}
 {% block crumbs %}{% if explorer_return() %}<a href="{{ explorer_return() }}">Current folder</a>{% endif %}<span aria-current="page">{{ title }}</span>{% endblock %}
 {% block workspace %}
-<header class="page-intro"><h1>{{ title }}</h1></header>
-<section class="panel">
+{% set errors = field_errors|default({}) %}
+{% set ranges = year_ranges|default({}) %}
+<header class="page-intro editor-heading">
+  <div><h1>{{ title }}</h1>
+    <p>{{ description|default('Complete the relevant fields and review your entries before continuing.') }}</p></div>
+</header>
+<section class="panel editor-card" aria-label="{{ title }}">
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
-  <form method="post" class="decision-form">
+  {% if errors %}<p class="notice warning" role="status">Review the highlighted field, then submit the form again.</p>{% endif %}
+  <form method="post" class="editor-form">
     {{ csrf_field(csrf) }}
     {% if preview %}<input type="hidden" name="phase" value="preview">{% endif %}
+    <div class="editor-grid">
     {% for key, label, kind, choices, optional in fields %}
-      <label>{{ label }}
-      {% if kind == "select" %}
-        <select name="{{ key }}"{% if not optional %} required{% endif %}>
-          <option value="">{{ "None" if optional else "Choose " ~ label|lower }}</option>
-          {% for identifier, name in choices %}
-          <option value="{{ identifier }}"{% if values.get(key)|string == identifier|string %} selected{% endif %}>{{ name }}</option>
-          {% endfor %}
-        </select>
-      {% elif kind == "checkbox" %}
-        <input name="{{ key }}" type="checkbox"{% if values.get(key) == "on" %} checked{% endif %}>
-      {% else %}
-        <input name="{{ key }}" type="{{ kind }}"{% if kind == "password" %} autocomplete="new-password" minlength="12" maxlength="256"{% else %} value="{{ values.get(key, '') }}" maxlength="160"{% endif %}{% if not optional %} required{% endif %}>
-      {% endif %}
-      </label>
+      {% set input_id = 'edit-' ~ key %}
+      {% set field_error = errors.get(key) %}
+      {% set period_field = key == 'academic_year_id' and ranges %}
+      {% set hint_id = input_id ~ '-range' if period_field else '' %}
+      <div class="editor-field{{ ' full-field' if period_field or (ranges and key == 'name') or kind == 'checkbox' or fields|length == 1 else '' }}">
+        {% if kind == 'checkbox' %}
+        <label for="{{ input_id }}" class="choice-field">
+          <input id="{{ input_id }}" name="{{ key }}" type="checkbox"{% if values.get(key) == "on" %} checked{% endif %}>
+          <span>{{ label }}</span>
+        </label>
+        {% else %}
+        <label for="{{ input_id }}" class="field-label">{{ label }}{% if not optional %} {{ required_mark() }}{% endif %}</label>
+        {% set attributes %}{% if not optional %} required{% endif %}{% if field_error %} aria-invalid="true" aria-errormessage="{{ input_id }}-error"{% endif %}{% if hint_id or field_error %} aria-describedby="{{ hint_id }}{{ ' ' ~ input_id ~ '-error' if field_error else '' }}"{% endif %}{% endset %}
+        {% if kind == "select" %}
+          <select id="{{ input_id }}" name="{{ key }}"{{ attributes }}{% if period_field %} data-academic-year{% endif %}>
+            <option value="">{{ "None" if optional else "Choose " ~ label|lower }}</option>
+            {% for identifier, name in choices %}
+            <option value="{{ identifier }}"{% if values.get(key)|string == identifier|string %} selected{% endif %}
+              {% if period_field %} data-range="{{ ranges.get(identifier|string, '') }}"{% endif %}>{{ name }}</option>
+            {% endfor %}
+          </select>
+        {% else %}
+          <input id="{{ input_id }}" name="{{ key }}" type="{{ kind }}"{% if kind == "password" %} autocomplete="new-password" minlength="12" maxlength="256"{% else %} value="{{ values.get(key, '') }}" maxlength="160"{% endif %}{{ attributes }}>
+        {% endif %}
+        {% if hint_id %}<p class="field-hint year-range" id="{{ hint_id }}" data-year-range role="status">{{ ranges.get(values.get(key)|string, 'Select an academic year to see the permitted dates.') }}</p>{% endif %}
+        {% if field_error %}<p class="field-error" id="{{ input_id }}-error">{{ field_error }}</p>{% endif %}
+        {% endif %}
+      </div>
     {% endfor %}
-    <button class="button primary">{{ "Review change" if preview else "Save" }}</button>
+    </div>
+    {{ form_footer(submit_label|default("Review change" if preview else "Save"), cancel_url|default(explorer_return() or url_for('admin.dashboard'))) }}
   </form>
 </section>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import fine_summary, csrf_field with context %}
+{% from "workspace/components.html" import fine_summary, csrf_field, form_footer with context %}
 {% block page_title %}Fine payment{% endblock %}
 {% block crumbs %}
 <a href="{{ url_for('workspace.student_section', page='payments') if student_view else url_for('workspace.payment_inbox', stage=fine.stage) }}">Fines and payments</a>
@@ -34,7 +34,7 @@
     </label>
     <label>Payment date<input class="form-control" type="date" name="payment_date" value="{{ request.form.get('payment_date','') }}" required></label>
     <label>Remarks (optional)<textarea class="form-control" name="remarks" maxlength="1000" rows="3">{{ request.form.get('remarks','') }}</textarea></label>
-    <button class="button primary">Record payment</button>
+    {{ form_footer('Record payment', url_for('workspace.student_section', page='payments')) }}
   </form>
 </section>
 {% elif not student_view and fine.status == 'pending_verification' %}
@@ -53,7 +53,7 @@
         <label>{{ 'Rejection reason' if choice == 'rejected' else 'Remarks (optional)' }}
           <textarea class="form-control" name="reason" maxlength="1000" rows="3"{% if choice == 'rejected' %} required{% endif %}>{{ request.form.get('reason','') if selected else '' }}</textarea>
         </label>
-        <button class="button {{ 'danger' if choice == 'rejected' else 'primary' }}">Confirm {{ 'verification' if choice == 'verified' else 'rejection' }}</button>
+        {{ form_footer('Confirm verification' if choice == 'verified' else 'Confirm rejection', url_for('workspace.payment_inbox', stage=fine.stage), tone='danger' if choice == 'rejected' else 'primary') }}
       </form>
     </details>
   {% endfor %}

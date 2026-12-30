@@ -100,6 +100,9 @@ def test_invalid_applications_are_not_saved(app, client, overrides, message):
     response = send(client, **overrides)
     assert response.status_code == 422 and message in response.data
     assert b"data-reopen" in response.data
+    field = next(iter(overrides))
+    if field in ("from_date", "to_date", "description"):
+        assert f'aria-describedby="leave-{field}-error"'.encode() in response.data
     with app.app_context():
         assert stored_apps() == []
 

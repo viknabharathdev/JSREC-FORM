@@ -1,10 +1,11 @@
+{% from "workspace/components.html" import nav_icon %}
 {% macro links(active) %}
 <nav class="student-links" aria-label="Student navigation">
   {% for key, label in [
     ('dashboard', 'Dashboard'), ('apply', 'Apply Leave / OD'), ('applications', 'My Applications'),
     ('payments', 'Fines & Payments'), ('semester', 'Semester Record'), ('profile', 'Profile')] %}
     <a href="{{ url_for('workspace.student') if key == 'dashboard' else url_for('workspace.student_section', page=key) }}"
-       {% if active == key %}aria-current="page"{% endif %}>{{ label }}</a>
+       {% if active == key %}aria-current="page"{% endif %}>{{ nav_icon(key) }}<span>{{ label }}</span></a>
   {% endfor %}
 </nav>
 {% endmacro %}

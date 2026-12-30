@@ -1,22 +1,23 @@
+{% from "workspace/components.html" import nav_icon %}
 {% macro admin_links() %}
 <nav class="student-links" aria-label="Administration navigation">
-  <a href="{{ url_for('admin.dashboard') }}"{% if request.endpoint == 'admin.dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
+  <a href="{{ url_for('admin.dashboard') }}"{% if request.endpoint == 'admin.dashboard' %} aria-current="page"{% endif %}>{{ nav_icon('dashboard') }}<span>Dashboard</span></a>
   {% if 'academic' in g.admin_scopes %}
-    <a href="{{ url_for('admin.explorer') }}"{% if request.endpoint == 'admin.explorer' or explorer_return() %} aria-current="page"{% endif %}>Institution folders</a>
+    <a href="{{ url_for('admin.explorer') }}"{% if request.endpoint == 'admin.explorer' or explorer_return() %} aria-current="page"{% endif %}>{{ nav_icon('explorer') }}<span>Institution folders</span></a>
   {% endif %}
   {% for key in ('invitations', 'accounts', 'settings', 'audit') %}
     {% set label, scope = admin_sections[key] %}
     {% if scope in g.admin_scopes %}
-    <a href="{{ url_for('admin.section', section=key) }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    <a href="{{ url_for('admin.section', section=key) }}"{% if section == key %} aria-current="page"{% endif %}>{{ nav_icon(key) }}<span>{{ label }}</span></a>
     {% endif %}
   {% endfor %}
   {% if 'academic' in g.admin_scopes %}
     <details{% if section in ('faculty','hods','assignments','departments','years','semesters','classes','students') %} open{% endif %}><summary>Academic tools</summary>
       {% for key in ('faculty','hods','assignments','departments','years','semesters','classes','students') %}
-      <a href="{{ url_for('admin.section', section=key) }}"{% if section == key %} aria-current="page"{% endif %}>{{ admin_sections[key][0] }}</a>
+      <a href="{{ url_for('admin.section', section=key) }}"{% if section == key %} aria-current="page"{% endif %}>{{ nav_icon(key) }}<span>{{ admin_sections[key][0] }}</span></a>
       {% endfor %}
     </details>
   {% endif %}
-  <a href="{{ url_for('admin.profile') }}"{% if request.endpoint == 'admin.profile' %} aria-current="page"{% endif %}>Profile</a>
+  <a href="{{ url_for('admin.profile') }}"{% if request.endpoint == 'admin.profile' %} aria-current="page"{% endif %}>{{ nav_icon('profile') }}<span>Profile</span></a>
 </nav>
 {% endmacro %}

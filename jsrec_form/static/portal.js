@@ -164,3 +164,47 @@ document.addEventListener('submit', event => {
   const prompt = event.target.dataset.confirmText;
   if (prompt && !window.confirm(prompt)) event.preventDefault();
 });
+
+const academicYear = document.querySelector('[data-academic-year]');
+if (academicYear) {
+  const help = document.querySelector('[data-year-range]');
+  academicYear.addEventListener('change', () => {
+    help.textContent = academicYear.selectedOptions[0]?.dataset.range || 'Select an academic year to see the permitted dates.';
+  });
+}
+
+// Preserve native validation and connect its message to the affected control.
+document.addEventListener('invalid', event => {
+  const control = event.target;
+  if (!control.matches('input:not([type=radio]), select, textarea') || !control.form || !control.labels?.length) return;
+  if (control.dataset.clientError) return;
+  const identifier = `client-error-${Array.from(document.forms).indexOf(control.form)}-${Array.from(control.form.elements).indexOf(control)}`;
+  const message = document.createElement('p');
+  message.id = identifier;
+  message.className = 'field-error';
+  message.textContent = control.validationMessage;
+  const label = control.closest('label');
+  const target = label || control.closest('.password-field') || control;
+  target.after(message);
+  control.dataset.clientError = identifier;
+  const original = control.getAttribute('aria-describedby');
+  const invalid = control.getAttribute('aria-invalid');
+  control.setAttribute('aria-describedby', [original, identifier].filter(Boolean).join(' '));
+  control.setAttribute('aria-invalid', 'true');
+  const clearMessage = () => {
+    if (!control.validity.valid) {
+      message.textContent = control.validationMessage;
+      return;
+    }
+    message.remove();
+    delete control.dataset.clientError;
+    if (original) control.setAttribute('aria-describedby', original);
+    else control.removeAttribute('aria-describedby');
+    if (invalid) control.setAttribute('aria-invalid', invalid);
+    else control.removeAttribute('aria-invalid');
+    control.removeEventListener('input', clearMessage);
+    control.removeEventListener('change', clearMessage);
+  };
+  control.addEventListener('input', clearMessage);
+  control.addEventListener('change', clearMessage);
+}, true);

@@ -107,7 +107,10 @@
     {% for folder, label, detail, count, noun in cards %}
     <a class="explorer-card" href="{{ browser_url((trail ~ '/' if trail else '') ~ folder.id) }}">
       <span class="explorer-symbol" data-color="{{ loop.index0 % 4 }}">{{ erp_icon('folder') }}</span>
-      <span class="explorer-card-title"><strong>{{ label }}</strong><small>{{ detail }}</small></span>
+      <span class="explorer-card-title">
+        {% if depth == 0 %}<strong>{{ detail }}</strong><small>{{ label }}</small>
+        {% else %}<strong>{{ label }}</strong><small>{{ detail }}</small>{% endif %}
+      </span>
       <span class="explorer-count">{{ count }} {{ noun ~ ('es' if noun == 'class' else 's') if count != 1 else noun }}</span>
       <span class="explorer-arrow" aria-hidden="true">→</span>
     </a>

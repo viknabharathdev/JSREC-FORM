@@ -260,11 +260,16 @@ def advisor_in_term(semester):
 @admin.route("/explorer/students/<int:folder_id>/add", methods=["GET", "POST"])
 @protected("academic")
 def add_student(folder_id):
+    context = {
+        "description": "Add a student to this class using their verified register number and college email.",
+        "submit_label": "Save student",
+    }
     fields = [text_field("identifier", "Register number"), text_field("name", "Student name"),
               text_field("email", "Verified college email", "email"), text_field("starts_on", "Enrollment start", "date")]
     if request.method == "GET":
         folder = db.get_or_404(ClassFolder, folder_id)
-        return form(f"Add student to {folder.name}", fields, {"starts_on": max(today(), folder.academic_year.starts_on)})
+        return form(f"Add student to {folder.name}", fields, {"starts_on": max(today(), folder.academic_year.starts_on)},
+                    **context)
     require_scope("academic", fresh=True)
     begin_write()
     actor = lock_actor("academic")
@@ -279,5 +284,5 @@ def add_student(folder_id):
         commit_change("student_added", f"student:{code}:class:{folder.id}", actor)
     except (ValueError, IntegrityError) as error:
         db.session.rollback()
-        return form("Add student", fields, request.form, form_error(error)), 422
+        return form(f"Add student to {folder.name}", fields, request.form, form_error(error), **context), 422
     return changed("students", "Student added to the class roster.")

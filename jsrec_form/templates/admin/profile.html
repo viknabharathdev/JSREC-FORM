@@ -1,5 +1,5 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import contact_form with context %}
+{% from "workspace/components.html" import contact_form, form_footer with context %}
 {% from "workspace/components.html" import csrf_field %}
 {% block page_title %}{{ "Confirm identity" if confirm else "Administrator profile" }}{% endblock %}
 {% block workspace %}
@@ -11,7 +11,7 @@
   <form class="decision-form" method="post">
     {{ csrf_field(csrf) }}
     <label>Password<input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
-    <button class="button primary">Confirm identity</button>
+    {{ form_footer('Confirm identity', url_for('admin.profile')) }}
   </form>
 {% else %}
   <dl class="profile-grid">

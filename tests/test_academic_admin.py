@@ -1,3 +1,4 @@
+from datetime import date
 from io import BytesIO
 import re
 from secrets import token_urlsafe
@@ -7,8 +8,8 @@ from sqlalchemy import select
 from jsrec_form.academic_changes import today
 from jsrec_form.extensions import db
 from jsrec_form.models import (
-    AdministrativeEvent, Application, ClassEnrollment, ClassFolder, DepartmentArchive,
-    RosterImportDraft, Section, Student,
+    AcademicYear, AdministrativeEvent, Application, ClassEnrollment, ClassFolder, DepartmentArchive,
+    RosterImportDraft, Section, Semester, Student,
 )
 from test_admin import confirm_operator, operator, provision_admin  # noqa: F401
 from test_approvals import post
@@ -19,6 +20,48 @@ def confirmed(operator):
     app, client, password = operator
     assert confirm_operator(client, password).status_code == 303
     return app, client
+
+
+def test_semester_creation_uses_selected_year_and_exclusive_boundaries(operator):
+    app, client = confirmed(operator)
+    with app.app_context():
+        year = db.session.scalar(select(AcademicYear))
+        year.starts_on, year.ends_on = date(2026, 6, 1), date(2027, 6, 1)
+        odd = db.session.scalar(select(Semester))
+        odd.starts_on, odd.ends_on = year.starts_on, date(2026, 12, 30)
+        department_id = db.session.scalar(select(ClassFolder.department_id))
+        next_year = AcademicYear(name="2027–2028", starts_on=year.ends_on, ends_on=date(2028, 6, 1))
+        db.session.add(next_year)
+        db.session.flush()
+        year_id, next_id = year.id, next_year.id
+        db.session.commit()
+
+    path = f"/admin/academic/add/semester?browse={department_id}/{year_id}"
+    allowed = b"01 Jun 2026 to 01 Jun 2027 (exclusive end)"
+    page = client.get(f"{path}&academic_year_id={next_id}")
+    assert page.status_code == 200 and allowed in page.data
+    assert f'<option value="{year_id}" selected'.encode() in page.data
+    assert b"01 Jun 2028" not in page.data
+    values = dict(academic_year_id=year_id, name="Even Semester", starts_on="2026-12-30", ends_on="2027-04-30")
+    wrong_year = post(client, path, **dict(values, academic_year_id=next_id))
+    assert wrong_year.status_code == 422
+    assert b'id="edit-academic_year_id-error">Select the academic year for this folder.' in wrong_year.data
+    for key, value, message in [
+        ("starts_on", "2026-05-31", b"Start date 31 May 2026 is outside"),
+        ("starts_on", "2027-06-01", b"Start date 01 Jun 2027 is outside"),
+        ("ends_on", "2027-06-02", b"Exclusive end date 02 Jun 2027 is outside"),
+    ]:
+        invalid = post(client, path, **dict(values, **{key: value}))
+        assert invalid.status_code == 422 and allowed in invalid.data
+        assert f'id="edit-{key}-error">'.encode() + message in invalid.data
+    assert post(client, path, **values).status_code == 303
+    assert post(client, path, **dict(values, name="Final term", starts_on="2027-04-30",
+                                     ends_on="2027-06-01")).status_code == 303
+    with app.app_context():
+        semester = db.session.scalar(select(Semester).where(Semester.name == "Even Semester"))
+        assert (semester.academic_year_id, semester.starts_on, semester.ends_on) == (
+            year_id, date(2026, 12, 30), date(2027, 4, 30),
+        )
 
 
 def test_academic_management_and_roster_preview(operator):

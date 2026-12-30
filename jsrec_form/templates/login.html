@@ -1,9 +1,6 @@
 {% extends "base.html" %}
+{% from "workspace/components.html" import required_mark %}
 {% block title %}{{ label }} Login · JSREC-FORM{% endblock %}
-{% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
-<script src="{{ url_for('static', filename='portal.js') }}" defer></script>
-{% endblock %}
 {% block body %}
 <main class="erp-login" id="main-content">
   <section class="login-visual" aria-label="Institutional portal">
@@ -19,6 +16,11 @@
   </section>
   <section class="login-panel">
     <a class="portal-text-link login-mobile-home" href="{{ url_for('pages.home') }}">← All portals</a>
+    <nav class="login-roles" aria-label="Choose sign-in role">
+      {% for key, name in [('student','Student'), ('faculty','Faculty'), ('hod','HOD'), ('admin','Admin')] %}
+      <a href="{{ url_for('pages.login', role=key) }}"{% if role == key %} aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </nav>
     <h1>{{ label }} Login</h1>
     {% if available %}
       <p class="portal-muted">{{ 'Sign in with your college register number.' if role == 'student' else 'Sign in with your authorized administrator ID.' if role == 'admin' else 'Sign in with your institutional staff code.' }}</p>
@@ -39,11 +41,11 @@
         <input type="hidden" name="csrf" value="{{ csrf }}">
         {% if remembered %}<input type="hidden" id="identifier" name="identifier" value="{{ remembered }}">
         {% else %}
-        <label for="identifier">{{ 'Register number' if role == 'student' else 'Administrator ID' if role == 'admin' else 'Staff code' }}</label>
+        <label for="identifier">{{ 'Register number' if role == 'student' else 'Administrator ID' if role == 'admin' else 'Staff code' }} {{ required_mark() }}</label>
         <input id="identifier" name="identifier" value="{{ code }}" autocomplete="username" maxlength="48"
                autocapitalize="characters" spellcheck="false" required>
         {% endif %}
-        <label for="password">Password</label>
+        <label for="password">Password {{ required_mark() }}</label>
         <div class="password-field">
           <input id="password" type="password" name="password" autocomplete="current-password" maxlength="256" required>
           <button type="button" data-password-toggle aria-controls="password" hidden>Show password</button>

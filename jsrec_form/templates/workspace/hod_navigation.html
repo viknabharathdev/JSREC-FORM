@@ -1,11 +1,12 @@
+{% from "workspace/components.html" import nav_icon %}
 {% macro hod_links() %}
 {% set current = request.endpoint %}
 <nav class="student-links" aria-label="HOD navigation">
-  <a href="{{ url_for('workspace.hod') }}"{% if page == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
+  <a href="{{ url_for('workspace.hod') }}"{% if page == 'dashboard' %} aria-current="page"{% endif %}>{{ nav_icon('dashboard') }}<span>Dashboard</span></a>
   {% for key, label in [('classes', 'Class folders'), ('students', 'Student directory'), ('faculty', 'Faculty assignments')] if g.identity.current_hod %}
-    <a href="{{ url_for('workspace.hod_section', page=key) }}"{% if key == page or (key == 'classes' and current == 'workspace.class_detail') %} aria-current="page"{% endif %}>{{ label }}</a>
+    <a href="{{ url_for('workspace.hod_section', page=key) }}"{% if key == page or (key == 'classes' and current == 'workspace.class_detail') %} aria-current="page"{% endif %}>{{ nav_icon(key) }}<span>{{ label }}</span></a>
   {% endfor %}
-  <a href="{{ url_for('workspace.review_inbox', stage='hod') }}"{% if current in ('workspace.review_inbox', 'workspace.review_detail') %} aria-current="page"{% endif %}>Final approvals</a>
-  <a href="{{ url_for('workspace.signature_settings') }}"{% if current == 'workspace.signature_settings' %} aria-current="page"{% endif %}>Signature Settings</a>
+  <a href="{{ url_for('workspace.review_inbox', stage='hod') }}"{% if current in ('workspace.review_inbox', 'workspace.review_detail') %} aria-current="page"{% endif %}>{{ nav_icon('review') }}<span>Final approvals</span></a>
+  <a href="{{ url_for('workspace.signature_settings') }}"{% if current == 'workspace.signature_settings' %} aria-current="page"{% endif %}>{{ nav_icon('signature') }}<span>Signature Settings</span></a>
 </nav>
 {% endmacro %}

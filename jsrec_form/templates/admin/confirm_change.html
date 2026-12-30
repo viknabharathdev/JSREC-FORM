@@ -1,5 +1,5 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import csrf_field %}
+{% from "workspace/components.html" import csrf_field, form_footer %}
 {% block page_title %}Review academic change{% endblock %}
 {% block workspace %}
 <header class="page-intro"><h1>Review academic change</h1></header>
@@ -10,7 +10,7 @@
   {% if affected %}<ul>{% for identifier, status, mentor, advisor, hod in affected[:20] %}<li>Application #{{ identifier }} · {{ status|replace("_", " ")|capitalize }}</li>{% endfor %}</ul>{% endif %}
   <form method="post">
     {{ csrf_field(csrf) }}<input type="hidden" name="stamp" value="{{ stamp }}">
-    <button class="button primary">Confirm academic change</button>
+    {{ form_footer('Confirm academic change', explorer_return() or url_for('admin.section', section='assignments')) }}
   </form>
 </section>
 {% endblock %}

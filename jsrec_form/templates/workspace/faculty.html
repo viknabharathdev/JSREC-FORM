@@ -1,6 +1,6 @@
 {% extends "workspace/layout.html" %}
 {% from "workspace/components.html" import contact_form with context %}
-{% from "workspace/components.html" import field_options, csrf_field, folder_card, directory_pagination %}
+{% from "workspace/components.html" import field_options, csrf_field, folder_card, directory_pagination, form_footer %}
 {% set roles, stages = faculty_navigation() %}
 {% set titles = {'dashboard':'Faculty dashboard','classes':'Class folders','mentees':'Mentee groups','records':'Semester records','profile':'Faculty profile'} %}
 {% block page_title %}{{ titles[page] }}{% endblock %}
@@ -62,13 +62,14 @@
       <a class="button secondary" href="{{ url_for('workspace.faculty_section', page='classes', archive='0' if request.args.get('archive') == '1' else '1') }}">{{ 'View active' if request.args.get('archive') == '1' else 'View archived' }}</a>
     </div>
     {% if g.identity.advisor_department %}
-    <details class="disclosure"><summary>New class folder</summary><form class="form-grid" action="{{ url_for('workspace.create_folder') }}" method="post">
+    <details class="disclosure"><summary>New class folder</summary><form class="decision-form" action="{{ url_for('workspace.create_folder') }}" method="post">
+      <p class="field-hint">Choose the academic year, department, year of study and section for this folder.</p>
       {{ csrf_field(csrf) }}<label>Folder name<input name="name" maxlength="160" required></label>
       {% for key, label, options in filters %}
         {% set choices = options|selectattr('code','equalto',g.identity.advisor_department)|list if key == 'department_id' else options %}
         {{ field_options(key, label, choices, 'new-', true) }}
       {% endfor %}
-      <button class="button primary">Create folder</button>
+      {{ form_footer('Create folder', url_for('workspace.faculty_section', page='classes')) }}
     </form></details>
     {% endif %}
     <form class="form-grid filters" action="{{ url_for('workspace.faculty_section', page='classes') }}" method="get" aria-label="Filter class folders">
@@ -86,10 +87,11 @@
   {% else %}
     <h2>My groups</h2>
     {% if g.identity.mentor %}
-    <details class="disclosure"><summary>New mentor group</summary><form class="form-grid" action="{{ url_for('workspace.create_group') }}" method="post">
+    <details class="disclosure"><summary>New mentor group</summary><form class="decision-form" action="{{ url_for('workspace.create_group') }}" method="post">
+      <p class="field-hint">Choose an academic year for the group. You can add eligible students after saving.</p>
       {{ csrf_field(csrf) }}<label>Group name<input name="name" maxlength="160" required></label>
       {{ field_options(filters[0][0], filters[0][1], filters[0][2], 'mentor-', true) }}
-      <button class="button primary">Create group</button>
+      {{ form_footer('Create group', url_for('workspace.faculty_section', page='mentees')) }}
     </form></details>
     {% endif %}
     <form class="form-grid" method="get"><label>View<select name="view"><option value="grid">Grid</option><option value="list"{% if request.args.get('view') == 'list' %} selected{% endif %}>List</option></select></label><button class="button secondary">Apply view</button></form>

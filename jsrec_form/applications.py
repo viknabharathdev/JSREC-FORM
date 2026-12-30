@@ -44,23 +44,30 @@ def add_enrollment_sheets(record, academic_year_id, starts_on):
 
 
 class SubmissionError(ValueError):
-    pass
+    def __init__(self, message, field_name=None):
+        super().__init__(message)
+        self.field_name = field_name
+
+
+def application_date(form, name):
+    try:
+        return date.fromisoformat(form.get(name, ""))
+    except ValueError:
+        raise SubmissionError("Enter valid from and to dates.", name) from None
 
 
 def submit(form, sheet, kind, enrollment, mentor, advisor, allowance, type_limits=None):
-    try:
-        start = date.fromisoformat(form.get("from_date", ""))
-        end = date.fromisoformat(form.get("to_date", ""))
-    except ValueError:
-        raise SubmissionError("Enter valid from and to dates.") from None
+    start = application_date(form, "from_date")
+    end = application_date(form, "to_date")
     if start > end:
-        raise SubmissionError("To date must be on or after from date.")
+        raise SubmissionError("To date must be on or after from date.", "to_date")
     if not sheet.semester.starts_on <= start <= end < sheet.semester.ends_on:
-        raise SubmissionError("Both dates must fall within the current semester.")
+        field = "from_date" if start < sheet.semester.starts_on or start >= sheet.semester.ends_on else "to_date"
+        raise SubmissionError("Both dates must fall within the current semester.", field)
 
     description = form.get("description", "").strip()
     if not description or len(description) > 500:
-        raise SubmissionError("Enter a reason or description of 1–500 characters.")
+        raise SubmissionError("Enter a reason or description of 1–500 characters.", "description")
     flags = [form.get(field) for field in ("mentor_informed", "advisor_informed")]
     if any(flag not in ("yes", "no") for flag in flags):
         raise SubmissionError("Select Yes or No for both informed questions.")

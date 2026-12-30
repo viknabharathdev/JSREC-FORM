@@ -71,6 +71,8 @@ Sign in through **Authorized Admin Login**. Create the departments, year, semest
 
 Run the institutional CLI with the same database configuration as the website. Substitute verified institutional values for uppercase placeholders. Use `academic list KIND` to find IDs after each step. Dates use ISO format with an exclusive end date. Start with departments, periods and staff, then set up classes and assignments.
 
+The administrator's semester form shows the dates saved for the selected academic year. A semester starts within that window and can end on the academic year's exclusive end date. Semester dates cannot overlap another semester in the same year.
+
 ```text
 flask --app jsrec_form academic add department CODE "Department name"
 flask --app jsrec_form academic add year "Academic year" START_DATE END_DATE
@@ -303,5 +305,6 @@ CP-018 verification covered 109 SQLite tests, the 108-test MySQL 8.4.13 suite, a
 | CP-017 | Searchable audit, security regression checks, and backup recovery | Implemented |
 | CP-018 | Final institutional integration, performance verification, and production configuration | Implemented |
 | CP-019 | Institutional folder explorer, department confirmation, and four-portal redesign | Implemented |
+| CP-020 | Shared portal forms, navigation, tables, and semester date feedback | Implemented |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

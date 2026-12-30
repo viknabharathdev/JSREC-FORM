@@ -1,4 +1,12 @@
+{% from "workspace/components.html" import form_footer %}
 {% set previous = request.form if open_dialog == kind else {} %}
+{% set invalid = error_field if open_dialog == kind else none %}
+{% macro error_attributes(field) -%}
+  {% if invalid == field %} aria-invalid="true" aria-describedby="{{ kind }}-{{ field }}-error"{% endif %}
+{%- endmacro %}
+{% macro field_error(field) -%}
+  {% if invalid == field %}<span class="field-error" id="{{ kind }}-{{ field }}-error" role="alert">{{ error }}</span>{% endif %}
+{%- endmacro %}
 <div class="modal application-modal" id="apply-{{ kind }}" tabindex="-1"
      aria-labelledby="title-{{ kind }}" aria-hidden="true"{% if open_dialog == kind %} data-reopen{% endif %}>
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
@@ -10,7 +18,7 @@
       <form class="modal-form" method="post" action="{{ url_for('workspace.submit_application', kind=kind) }}">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <div class="modal-body">
-          {% if open_dialog == kind %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+          {% if open_dialog == kind and not invalid %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
           <dl class="profile-grid application-profile">
             <div><dt>Student</dt><dd>{{ profile.name }}</dd></div>
             <div><dt>Register number</dt><dd>{{ profile.registration_number }}</dd></div>
@@ -22,9 +30,10 @@
             <div><dt>Class advisor</dt><dd>{{ advisor.name }}</dd></div>
           </dl>
           <div class="application-fields">
-            <label>From date<input class="form-control" type="date" name="from_date" value="{{ previous.get('from_date','') }}" required></label>
-            <label>To date<input class="form-control" type="date" name="to_date" value="{{ previous.get('to_date','') }}" required></label>
-            <label class="description">{{ 'Reason for leave' if kind == 'leave' else 'OD description' }}<textarea class="form-control" name="description" rows="3" maxlength="500" required>{{ previous.get('description','') }}</textarea></label>
+            {% for field, date_label in [('from_date', 'From date'), ('to_date', 'To date')] %}
+            <label>{{ date_label }}<input class="form-control" type="date" name="{{ field }}" value="{{ previous.get(field, '') }}"{{ error_attributes(field) }} required>{{ field_error(field) }}</label>
+            {% endfor %}
+            <label class="description">{{ 'Reason for leave' if kind == 'leave' else 'OD description' }}<textarea class="form-control" name="description" rows="3" maxlength="500"{{ error_attributes('description') }} required>{{ previous.get('description', '') }}</textarea>{{ field_error('description') }}</label>
             {% for field, question in [('mentor_informed', 'Informed mentor'), ('advisor_informed', 'Informed class advisor')] %}
             <fieldset><legend>{{ question }}</legend>
               {% for value in ['yes','no'] %}
@@ -35,8 +44,7 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="button secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="button primary">Submit application</button>
+          {{ form_footer('Submit application', dismiss=true) }}
         </div>
       </form>
     </div>

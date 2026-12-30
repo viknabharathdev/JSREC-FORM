@@ -15,7 +15,9 @@ from werkzeug.security import generate_password_hash
 
 from . import auth, notifications
 from .academic_changes import change_student, pending, replace_advisor, replace_hod, reviewer_replacement, set_group, today
-from .academic_cli import CATALOG, FOREIGN, add_catalog, add_roster_student, field, lookup, roster_rows
+from .academic_cli import (
+    CATALOG, FOREIGN, CatalogFieldError, academic_year_range, add_catalog, add_roster_student, field, lookup, roster_rows,
+)
 from .account_cli import stage_institutional_account
 from .admin import admin, lock_actor, protected, require_scope
 from .extensions import begin_write, db
@@ -23,8 +25,8 @@ from .institutional import record_event
 from .models import (
     AcademicYear, AcademicYearArchive, Account, Application, ClassAdvisorAssignment, ClassEnrollment, ClassFolder, Department,
     DepartmentArchive, DepartmentHod, Faculty, InstitutionalSetting, MentorAssignment, MentorGroup,
-    RosterImportDraft, Section, Semester, SemesterArchive, SemesterNumber, StaffDepartmentSetup, Student, StudentRegistration, YearLevel,
-    StudentRegistration, YearLevel,
+    RosterImportDraft, Section, Semester, SemesterArchive, SemesterNumber, StaffDepartmentSetup, Student, StudentRegistration,
+    YearLevel,
 )
 from .registration import verified_email
 
@@ -112,26 +114,58 @@ def add_record(kind):
     destination = next((section for section, kinds in CREATE.items() if kind in kinds), None)
     if not destination:
         abort(404)
+    values = request.form if request.method == "POST" else request.args
+    context = dict(
+        submit_label=f"Save {TITLES[kind].lower()}",
+        cancel_url=explorer_return() or url_for("admin.section", section=destination),
+        description={
+            "year": "Set the dates shared by every department for this academic year.",
+            "semester": "Choose an academic year and enter the semester dates within that period.",
+            "class": "Choose where the class belongs and give its folder a name.",
+            "staff": "Add the staff profile before provisioning a sign-in account.",
+        }.get(kind, f"Enter the details for the new {TITLES[kind].lower()}."),
+    )
+    year_query = None
+    owning_year = None
+    labels = LABELS
+    if kind == "semester":
+        from .admin_explorer import explorer_nodes
+
+        labels = {**LABELS, "name": "Semester name"}
+        nodes = explorer_nodes(request.args.get("browse")) if explorer_return() else ()
+        if len(nodes) >= 2:
+            owning_year = nodes[1]
+            year_query = select(AcademicYear).where(AcademicYear.id == owning_year.id)
+            if request.method == "GET":
+                values = dict(request.args, academic_year_id=str(owning_year.id))
+        years = db.session.scalars(year_query if year_query is not None else select(AcademicYear)).all()
+        context["year_ranges"] = {str(year.id): academic_year_range(year) for year in years}
     names = CATALOG[kind][1]
     fields = [
-        select_field(key, LABELS.get(key, key), FOREIGN[key]) if key in FOREIGN
-        else text_field(key, LABELS.get(key, key.capitalize()), "date" if key.endswith("_on") else "text")
+        select_field(key, labels.get(key, key), FOREIGN[key], query=year_query if key == "academic_year_id" else None)
+        if key in FOREIGN
+        else text_field(key, labels.get(key, key.capitalize()), "date" if key.endswith("_on") else "text")
         for key in names
     ]
+    title = f"Create {TITLES[kind].lower()}"
     if request.method == "POST":
         require_scope("academic", fresh=True)
         db.session.rollback()
         begin_write()
         actor = lock_actor("academic")
         try:
-            row = add_catalog(kind, [request.form.get(key, "") for key in names])
+            if owning_year and values.get("academic_year_id") != str(owning_year.id):
+                raise CatalogFieldError("academic_year_id", "Select the academic year for this folder.")
+            row = add_catalog(kind, [values.get(key, "") for key in names])
             db.session.flush()
             commit_change("academic_created", f"{kind}:{row.id}", actor)
         except (ValueError, IntegrityError) as error:
             db.session.rollback()
-            return form(f"Add {TITLES[kind].lower()}", fields, request.form, form_error(error)), 422
+            if isinstance(error, CatalogFieldError):
+                return form(title, fields, values, field_errors={error.field_name: str(error)}, **context), 422
+            return form(title, fields, values, form_error(error), **context), 422
         return changed(destination, f"{TITLES[kind]} added.")
-    return form(f"Add {TITLES[kind].lower()}", fields, request.args)
+    return form(title, fields, values, **context)
 
 
 @admin.route("/academic/<kind>/<int:record_id>/edit", methods=["GET", "POST"])

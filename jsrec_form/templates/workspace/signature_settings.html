@@ -1,9 +1,9 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import csrf_field with context %}
+{% from "workspace/components.html" import csrf_field, form_footer with context %}
 {% block page_title %}Signature Settings{% endblock %}
 {% block crumbs %}<span aria-current="page">Signature Settings</span>{% endblock %}
 {% block workspace %}
-<section class="page-intro"><div><h1>Signature Settings</h1><p>{{ g.identity.name }}</p></div></section>
+<section class="page-intro"><div><h1>Signature Settings</h1><p>Manage the electronic signature used to record your approvals.</p></div></section>
 <section class="panel">
   <h2>Current signature</h2>
   {% set active = versions|selectattr('is_active')|first %}
@@ -13,13 +13,13 @@
   {% else %}
     <p>No active signature. Register one before approving applications.</p>
   {% endif %}
-  <p>Upload your signature image in PNG, JPEG, or WebP format, up to 1 MiB and 2000 × 1000 pixels.</p>
-  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
-  <form class="decision-form" method="post" enctype="multipart/form-data">
+  <p id="signature-format" class="field-hint">Upload your signature image in PNG, JPEG, or WebP format, up to 1 MiB and 2000 × 1000 pixels.</p>
+  {% if error %}<p class="field-error" id="signature-error" role="alert">{{ error }}</p>{% endif %}
+  <form class="decision-form" method="post" enctype="multipart/form-data"{% if active %} data-confirm-text="Replace your active signature for future approvals?"{% endif %}>
     {{ csrf_field(csrf) }}
     <label>Signature image<input type="file" name="signature" class="form-control"
-      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required></label>
-    <button class="button primary">{{ 'Replace signature' if active else 'Upload signature' }}</button>
+      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" aria-describedby="signature-format{{ ' signature-error' if error else '' }}"{% if error %} aria-invalid="true"{% endif %} required></label>
+    {{ form_footer('Replace signature' if active else 'Upload signature', url_for('workspace.' ~ g.identity.workspace ~ '_section', page='profile')) }}
   </form>
 </section>
 <section class="panel">

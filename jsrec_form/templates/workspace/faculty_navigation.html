@@ -1,17 +1,18 @@
+{% from "workspace/components.html" import nav_icon %}
 {% macro faculty_links() %}
 {% set roles, stages = faculty_navigation() %}
 {% set current = request.endpoint %}
 <nav class="student-links" aria-label="Faculty navigation">
-  <a href="{{ url_for('workspace.faculty') }}"{% if current == 'workspace.faculty' and page == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
-  {% if roles.advisor %}<a href="{{ url_for('workspace.faculty_section', page='classes') }}"{% if page == 'classes' or current == 'workspace.class_detail' %} aria-current="page"{% endif %}>My Class</a>{% endif %}
-  {% if roles.mentor %}<a href="{{ url_for('workspace.faculty_section', page='mentees') }}"{% if page == 'mentees' or current == 'workspace.group_detail' %} aria-current="page"{% endif %}>My Mentees</a>{% endif %}
+  <a href="{{ url_for('workspace.faculty') }}"{% if current == 'workspace.faculty' and page == 'dashboard' %} aria-current="page"{% endif %}>{{ nav_icon('dashboard') }}<span>Dashboard</span></a>
+  {% if roles.advisor %}<a href="{{ url_for('workspace.faculty_section', page='classes') }}"{% if page == 'classes' or current == 'workspace.class_detail' %} aria-current="page"{% endif %}>{{ nav_icon('classes') }}<span>My Class</span></a>{% endif %}
+  {% if roles.mentor %}<a href="{{ url_for('workspace.faculty_section', page='mentees') }}"{% if page == 'mentees' or current == 'workspace.group_detail' %} aria-current="page"{% endif %}>{{ nav_icon('mentees') }}<span>My Mentees</span></a>{% endif %}
   {% for role, label in [('mentor','Mentor'), ('advisor','Advisor')] %}
     {% if stages[role] %}
-      <a href="{{ url_for('workspace.review_inbox', stage=role) }}"{% if current in ('workspace.review_inbox','workspace.review_detail') and stage == role %} aria-current="page"{% endif %}>{{ label }} approvals</a>
-      <a href="{{ url_for('workspace.payment_inbox', stage=role) }}"{% if current in ('workspace.payment_inbox','workspace.reviewer_payment') and stage|default(fine.stage if fine is defined else none) == role %} aria-current="page"{% endif %}>{{ label }} payments</a>
+      <a href="{{ url_for('workspace.review_inbox', stage=role) }}"{% if current in ('workspace.review_inbox','workspace.review_detail') and stage == role %} aria-current="page"{% endif %}>{{ nav_icon("review") }}<span>{{ label }} approvals</span></a>
+      <a href="{{ url_for('workspace.payment_inbox', stage=role) }}"{% if current in ('workspace.payment_inbox','workspace.reviewer_payment') and stage|default(fine.stage if fine is defined else none) == role %} aria-current="page"{% endif %}>{{ nav_icon("payments") }}<span>{{ label }} payments</span></a>
     {% endif %}
   {% endfor %}
-  <a href="{{ url_for('workspace.faculty_section', page='records') }}"{% if page == 'records' %} aria-current="page"{% endif %}>Semester records</a>
-  <a href="{{ url_for('workspace.signature_settings') }}"{% if current == 'workspace.signature_settings' %} aria-current="page"{% endif %}>Signature Settings</a>
+  <a href="{{ url_for('workspace.faculty_section', page='records') }}"{% if page == 'records' %} aria-current="page"{% endif %}>{{ nav_icon('records') }}<span>Semester records</span></a>
+  <a href="{{ url_for('workspace.signature_settings') }}"{% if current == 'workspace.signature_settings' %} aria-current="page"{% endif %}>{{ nav_icon('signature') }}<span>Signature Settings</span></a>
 </nav>
 {% endmacro %}

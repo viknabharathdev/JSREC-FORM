@@ -55,6 +55,8 @@ Organize administration around virtual Department → Academic Year → Semester
 
 Use responsive Jinja2 and Bootstrap 5 with a clean Bento-style academic dashboard, consistent sidebar navigation, reusable components, accessible contrast and controls, straightforward approval and rejection actions, and status badges. Keep JavaScript and visual clutter minimal. Omit unnecessary landing pages, decorative animations, and filler content.
 
+Reuse the shared form, feedback, table, and navigation styles across portals. Place validation messages by the affected controls and keep server-side validation authoritative. In semester forms, show the selected academic year's actual dates and use the folder's academic year when launched from the explorer. Treat period ends as exclusive and allow a semester to end at its academic year's exclusive boundary.
+
 Scope in-app notifications to their recipient accounts and record them with the relevant transaction. Authorize linked records independently. Pause live refreshes while tabs are hidden or forms are being edited.
 
 Use First-Time Account Activation with a verified roster and single-use invitation. Remember only an identifier for the selected portal after explicit opt-in. Keep mentor lookup tied to an exact register number and eligibility checks on the server.

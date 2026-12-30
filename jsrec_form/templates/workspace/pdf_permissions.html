@@ -1,5 +1,5 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import csrf_field %}
+{% from "workspace/components.html" import csrf_field, form_footer %}
 {% block page_title %}PDF download permissions{% endblock %}
 {% block crumbs %}
 <a href="{{ url_for('workspace.faculty_section', page='classes') }}">Class folders</a>
@@ -43,7 +43,7 @@
       <label class="permission-choice"><input type="checkbox" name="confirm" value="yes" required>
         I confirm this change for the chosen students and semester.
       </label>
-      <button class="button primary">Save permissions</button>
+      {{ form_footer('Save permissions', url_for('workspace.class_detail', folder_id=folder.id)) }}
     </fieldset>
   </form>
   {% else %}<p class="empty">No semester sheets to manage for this class and term.</p>{% endif %}

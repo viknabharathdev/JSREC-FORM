@@ -1,5 +1,5 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import approval_timeline, application_rows, csrf_field, fine_summary with context %}
+{% from "workspace/components.html" import approval_timeline, application_rows, csrf_field, fine_summary, form_footer with context %}
 {% block page_title %}{{ review_stages[stage] }} review{% endblock %}
 {% block crumbs %}<a href="{{ url_for('workspace.review_inbox', stage=stage) }}">Approval inbox</a>
 <span aria-current="page">Application #{{ application.id }}</span>{% endblock %}
@@ -32,7 +32,7 @@
         <label>{{ 'Rejection reason' if action == 'reject' else 'Remarks (optional)' }}
           <textarea class="form-control" name="remarks" maxlength="1000" rows="3"{% if action == 'reject' %} required{% endif %}>{{ request.form.get('remarks', '') if selected else '' }}</textarea>
         </label>
-        <button class="button {{ 'danger' if action == 'reject' else 'primary' }}">Confirm {{ 'rejection' if action == 'reject' else 'approval and signature' }}</button>
+        {{ form_footer('Confirm rejection' if action == 'reject' else 'Confirm approval and signature', url_for('workspace.review_inbox', stage=stage), tone='danger' if action == 'reject' else 'primary') }}
       </form>
     </details>
     {% endfor %}
@@ -78,7 +78,7 @@
         {{ csrf_field(csrf) }}
         <label>Fine amount (₹)<input class="form-control" name="amount" inputmode="decimal" maxlength="11" value="{{ request.form.get('amount', '') if fine_error else '' }}" required></label>
         <label>Fine reason<textarea class="form-control" name="reason" maxlength="1000" rows="3" required>{{ request.form.get('reason', '') if fine_error else '' }}</textarea></label>
-        <button class="button primary">Confirm fine</button>
+        {{ form_footer('Confirm fine', url_for('workspace.review_inbox', stage=stage)) }}
       </form>
     </details>
   {% endif %}

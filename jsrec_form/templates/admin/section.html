@@ -72,7 +72,7 @@
         <td>{{ invitation.student.name }} · {{ invitation.student.registration_number }}</td>
         <td><span class="badge-status">{{ state|replace("_", " ")|capitalize }}</span></td>
         <td>{{ display_ist(invitation.expires_at) if invitation.expires_at else "—" }}</td>
-        {% if fresh %}<td>{% if state == "pending" %}<form method="post" action="{{ url_for('admin.revoke_invitation', student_id=invitation.student_id) }}">
+        {% if fresh %}<td>{% if state == "pending" %}<form method="post" action="{{ url_for('admin.revoke_invitation', student_id=invitation.student_id) }}" data-confirm-text="Revoke this student invitation?">
           {{ csrf_field(csrf) }}<button class="button secondary" aria-label="Revoke {{ invitation.student.registration_number }}">Revoke</button>
         </form>{% endif %}</td>{% endif %}
       </tr>
@@ -106,11 +106,11 @@
       {% endif %}</td>
       <td>{% if account.role in ("faculty","hod") %}<a href="{{ url_for('admin.faculty_permissions', account_id=account.id) }}">Department and permissions</a>{% endif %}
       {% if account.role != "admin" and fresh %}
-        <form method="post" action="{{ url_for('admin.set_account_status', account_id=account.id) }}">
+        <form method="post" action="{{ url_for('admin.set_account_status', account_id=account.id) }}" data-confirm-text="{{ 'Deactivate this account?' if account.active else 'Activate this account?' }}">
           {{ csrf_field(csrf) }}
           <button class="button secondary" name="state" value="{{ 'inactive' if account.active else 'active' }}" aria-label="{{ 'Deactivate' if account.active else 'Activate' }} {{ account.identifier }}">{{ 'Deactivate' if account.active else 'Activate' }}</button>
         </form>
-        {% if account.active %}<form method="post" action="{{ url_for('admin.issue_account_recovery', account_id=account.id) }}">
+        {% if account.active %}<form method="post" action="{{ url_for('admin.issue_account_recovery', account_id=account.id) }}" data-confirm-text="Issue a recovery code for this account?">
           {{ csrf_field(csrf) }}<button class="button secondary" aria-label="Issue recovery for {{ account.identifier }}">Issue recovery code</button>
         </form>{% endif %}
         {% elif account.role == "admin" %}Operator-managed{% else %}—{% endif %}</td></tr>
@@ -151,7 +151,7 @@
       {% if section == "departments" and item.id in archived %}<span class="badge-status">Archived</span>
       {% elif section == "classes" and item.archived_at %}<span class="badge-status">Archived</span>
       {% elif fresh and section in ("departments", "classes") %}
-        <form method="post" action="{{ url_for('admin.archive', kind=kind, record_id=item.id) }}">{{ csrf_field(csrf) }}
+        <form method="post" action="{{ url_for('admin.archive', kind=kind, record_id=item.id) }}" data-confirm-text="Archive this folder?">{{ csrf_field(csrf) }}
           <button class="button secondary" type="submit">Archive</button></form>
       {% elif fresh and section in ("years", "semesters") and item.starts_on <= today < item.ends_on %}
         <form method="post" action="{{ url_for('admin.period_availability', kind=kind, record_id=item.id) }}">{{ csrf_field(csrf) }}

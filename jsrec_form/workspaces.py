@@ -313,7 +313,7 @@ def student_context():
                 mentor=mentor, sheet=current_sheet(record, today))
 
 
-def render_student(error=None, dialog=None, page="dashboard"):
+def render_student(error=None, dialog=None, page="dashboard", error_field=None):
     context = student_context()
     sheet = context["sheet"]
     allowance = policy("SEMESTER_ALLOWANCE")
@@ -340,7 +340,7 @@ def render_student(error=None, dialog=None, page="dashboard"):
     available = bool(sheet and context["mentor"] and context["advisor"] and context["enrollment"]
                      and not context["enrollment"].class_folder.archived_at)
     return render_template(
-        "workspace/student.html", **context, error=error, open_dialog=dialog,
+        "workspace/student.html", **context, error=error, error_field=error_field, open_dialog=dialog,
         available=available, remaining=max(0, allowance - used), used=used, allowance=allowance,
         allowance_by_kind=allowance_by_kind, counts=counts, history=history,
         recent=history[:5], fines=fines, paid=paid, outstanding=outstanding, student_page=page,
@@ -383,7 +383,7 @@ def submit_application(kind):
         db.session.commit()
     except SubmissionError as error:
         db.session.rollback()
-        return render_student(str(error), kind, page="apply")
+        return render_student(str(error), kind, page="apply", error_field=error.field_name)
     except IntegrityError:
         db.session.rollback()
         return render_student("The submission conflicts with an existing record. Review your application history.", kind, page="apply")

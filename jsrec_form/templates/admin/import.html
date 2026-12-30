@@ -1,5 +1,5 @@
 {% extends "workspace/layout.html" %}
-{% from "workspace/components.html" import csrf_field %}
+{% from "workspace/components.html" import csrf_field, form_footer %}
 {% block page_title %}Roster import{% endblock %}
 {% block crumbs %}{% if explorer_return() %}<a href="{{ explorer_return() }}">Current folder</a>{% endif %}<span aria-current="page">Roster import</span>{% endblock %}
 {% block workspace %}
@@ -23,7 +23,7 @@
   <form class="decision-form" method="post" enctype="multipart/form-data">
     {{ csrf_field(csrf) }}
     <label>Roster CSV (up to 1 MiB)<input name="roster" type="file" accept=".csv,text/csv" required></label>
-    <button class="button primary">Review roster</button>
+    {{ form_footer('Review roster', explorer_return() or url_for('admin.section', section='students')) }}
   </form>
   {% endif %}
 </section>

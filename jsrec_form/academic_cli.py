@@ -102,6 +102,16 @@ def add(kind, values):
     click.echo(f"Added {kind} #{key}.")
 
 
+class CatalogFieldError(ValueError):
+    def __init__(self, field_name, message):
+        super().__init__(message)
+        self.field_name = field_name
+
+
+def academic_year_range(year):
+    return f"{year.name} · {year.starts_on:%d %b %Y} to {year.ends_on:%d %b %Y} (exclusive end)"
+
+
 def add_catalog(kind, values):
     model, names = CATALOG[kind]
     if len(values) != len(names):
@@ -111,7 +121,10 @@ def add_catalog(kind, values):
         if name in FOREIGN:
             data[name] = lookup(FOREIGN[name], value).id
         elif name.endswith("_on"):
-            data[name] = date.fromisoformat(value)
+            try:
+                data[name] = date.fromisoformat(value)
+            except ValueError:
+                raise CatalogFieldError(name, "Enter a valid date.") from None
         else:
             data[name] = field(value, model.__table__.c[name].type.length)
     if kind == "staff":
@@ -130,16 +143,22 @@ def add_catalog(kind, values):
         raise ValueError("Choose an available academic year.")
     if kind in ("year", "semester"):
         start, end = data["starts_on"], data["ends_on"]
-        if start >= end:
-            raise ValueError("The end date must be after the start date.")
         periods = select(model.id).where(model.starts_on < end, model.ends_on > start)
         if kind == "semester":
-            year = lookup(AcademicYear, data["academic_year_id"])
             # Lock the owning year before checking overlapping terms or making sheets.
-            db.session.execute(select(AcademicYear.id).where(AcademicYear.id == year.id).with_for_update())
-            if not year.starts_on <= start < end <= year.ends_on:
-                raise ValueError("The semester must be within its academic year.")
+            year = db.session.scalar(select(AcademicYear).where(
+                AcademicYear.id == data["academic_year_id"]
+            ).with_for_update().execution_options(populate_existing=True))
+            bounds = academic_year_range(year)
+            if not year.starts_on <= start < year.ends_on:
+                raise CatalogFieldError("starts_on", f"Start date {start:%d %b %Y} is outside {bounds}. "
+                                        "Start on or after the academic year begins and before it ends.")
+            if not year.starts_on < end <= year.ends_on:
+                raise CatalogFieldError("ends_on", f"Exclusive end date {end:%d %b %Y} is outside {bounds}. "
+                                        "End after the academic year begins and no later than its exclusive end.")
             periods = periods.where(Semester.academic_year_id == year.id)
+        if start >= end:
+            raise CatalogFieldError("ends_on", "The exclusive end date must be after the start date.")
         if db.session.scalar(periods.limit(1)):
             raise ValueError("Academic periods of the same type cannot overlap.")
     if kind == "advisor":
