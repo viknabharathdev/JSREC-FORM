@@ -45,11 +45,15 @@ function portalLinks(actor) {
       return [overview, ['Applications', '/applications', ClipboardList], ['Fines & payments', '/payments', CreditCard],
         ['Semester records', '/semesters', FolderClosed]];
     case 'faculty':
-      return [overview, ['My Class', '/classes', FolderClosed], ['My Mentees', '/groups', UsersRound],
-        ['Review applications', '/reviews', ClipboardList], ['Payment verification', '/payments', CreditCard],
-        ['Signature settings', '/signature', PenLine]];
+      return [overview,
+        ...(actor.departmentCode||actor.facultyRoles?.advisor?[['My Class','/classes',FolderClosed]]:[]),
+        ...(actor.facultyRoles?.mentor?[['My Mentees','/groups',UsersRound]]:[]),
+        ...(actor.facultyRoles?.advisor||actor.facultyRoles?.mentor?[['Pending applications','/reviews',ClipboardList]]:[]),
+        ...(actor.facultyRoles?.advisor?[['Fine verification','/payments',CreditCard]]:[]),
+        ['Semester records','/records',CalendarCheck],['Signature settings','/signature',PenLine]];
     case 'hod':
-      return [overview, ...(actor.currentHod ? [['Department classes', '/classes', FolderClosed], ['Department students', '/students', UsersRound]] : []),
+      return [overview, ...(actor.currentHod ? [['Department classes', '/classes', FolderClosed], ['Department students', '/students', UsersRound],
+        ['Department faculty','/faculty',GraduationCap],['Unassigned reviews','/unassigned',CalendarCheck]] : []),
         ['Final approvals', '/reviews/hod', ClipboardList], ['Signature settings', '/signature', PenLine]];
     default: return [overview];
   }
@@ -70,6 +74,8 @@ export function AppShell() {
   const [drawer, setDrawer] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('jsrec-v2-sidebar') === 'compact');
   const [error, setError] = useState(null);
+  const capabilities = useResource(actor.role === 'faculty' ? '/faculty/capabilities' : null, location.key);
+  const viewer = { ...actor, facultyRoles: capabilities.data };
   const summary = useResource(actor.setupRequired ? null : '/notifications/summary', location.key);
   const home = '/' + actor.role;
   const name = portals[actor.role].title;
@@ -82,12 +88,12 @@ export function AppShell() {
     setCollapsed(!collapsed);
   }
   const first = location.pathname.slice(home.length).split('/').filter(Boolean)[0];
-  const label = portalLinks(actor).find(item => item[1] === '/' + first)?.[0]
+  const label = portalLinks(viewer).find(item => item[1] === '/' + first)?.[0]
     ?? { profile: 'Profile', notifications: 'Notifications' }[first];
   return <div className={`workspace ${collapsed ? 'workspace-compact' : ''}`}>
     <aside className="workspace-sidebar">
       <div className="workspace-brand"><span className="workspace-mark">J</span><div><strong>{name} portal</strong><small>JSREC-FORM</small></div></div>
-      <Navigation actor={actor} collapsed={collapsed} />
+      <Navigation actor={viewer} collapsed={collapsed} />
       <button className="nav-logout" onClick={signOut} aria-label="Sign out"><LogOut size={19} /><span>Sign out</span></button>
     </aside>
     <div className="workspace-main">
@@ -108,7 +114,7 @@ export function AppShell() {
       <main className="content" id="main-content"><Notice error={error} /><Outlet /></main>
     </div>
     <Dialog open={drawer} onClose={() => setDrawer(false)} title={name + ' portal'} className="nav-drawer">
-      <Navigation actor={actor} close={() => setDrawer(false)} />
+      <Navigation actor={viewer} close={() => setDrawer(false)} />
       <button className="btn" onClick={signOut}><LogOut size={19} />Sign out</button>
     </Dialog>
   </div>;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, pbkdf2Sync, randomBytes } from 'node:crypto';
 import test from 'node:test';
+import sharp from 'sharp';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { database, one, rows, schemaReady } from '../src/db/mysql.js';
@@ -89,17 +90,20 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       const cookies = new Map();
       let csrf;
       const request = async (path, data, headers = {}) => {
+        const binary=Buffer.isBuffer(data);
         const response = await fetch(base + path, {
           method: data === undefined ? 'GET' : 'POST',
           headers: { Cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join('; '),
-            ...(data === undefined ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }), ...headers },
-          body: data === undefined ? undefined : JSON.stringify(data),
+            ...(data === undefined ? {} : { 'Content-Type': binary?'image/png':'application/json', 'X-CSRF-Token': csrf }), ...headers },
+          body: data === undefined ? undefined : binary?data:JSON.stringify(data),
         });
         for (const item of response.headers.getSetCookie()) {
           const [key, value] = item.split(';', 1)[0].split('=');
           if (value) cookies.set(key, value);
           else cookies.delete(key);
         }
+        const mime=response.headers.get('content-type');
+        if(mime?.startsWith('image/')||mime?.startsWith('application/pdf'))return {status:response.status,bytes:Buffer.from(await response.arrayBuffer())};
         return { status: response.status, ...(await response.json()) };
       };
       const refresh = async () => { csrf = (await request('/auth/csrf')).data.csrf; };
@@ -157,6 +161,21 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       assert.equal((await session.request('/notifications')).status, 403);
       assert.equal((await session.request('/auth/department', { departmentId: actor.departmentId, confirmed: true })).status, 200);
     }
+    assert.equal((await staffSession.request('/faculty/dashboard')).status,200);
+    assert.equal((await staffSession.request('/faculty/classes/'+folder)).status,200);
+    assert.equal((await hodSession.request('/hod/classes/'+folder)).status,200);
+    assert.equal((await wrongHod.request('/hod/classes/'+folder)).status,404);
+    const remoteFolder=await add(`INSERT INTO class_folder (academic_year_id,department_id,year_level_id,section_id,name)
+      VALUES (?,?,?,?,?)`,[calendar.year,otherDepartment,level,section,'Synthetic cross-department class']);
+    const crossCode='CROSS'+suffix;
+    const crossStudent=await add('INSERT INTO student (registration_number,name) VALUES (?,?)',[crossCode,'Synthetic cross-department mentee']);
+    await rows(pool,'INSERT INTO student_academic_year (student_id,academic_year_id) VALUES (?,?)',[crossStudent,calendar.year]);
+    await rows(pool,'INSERT INTO class_enrollment (student_id,academic_year_id,class_folder_id,starts_on) VALUES (?,?,?,?)',
+      [crossStudent,calendar.year,remoteFolder,day]);
+    assert.equal((await staffSession.request(`/faculty/groups/${group}/lookup?identifier=${crossCode}`)).data.id,crossStudent);
+    const assignment=await staffSession.request(`/faculty/groups/${group}/students`,{identifier:crossCode});
+    assert.equal(assignment.status,201,JSON.stringify(assignment.error));
+    assert.equal((await staffSession.request(`/faculty/groups/${group}/lookup?identifier=${crossCode}`)).status,404);
     const input = { kind: 'leave', date: day, description: 'Synthetic test leave' };
     const attempts = await Promise.all([studentSession.request('/student/applications', input),
       studentSession.request('/student/applications', input)]);
@@ -192,6 +211,16 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.equal(result.status, 'approved');
     assert.deepEqual(result.decisions.map(decision => decision.stage), ['mentor', 'advisor', 'hod']);
     assert.ok(result.decisions.every(decision => decision.signature_version_id && /Z$/.test(decision.decided_at)));
+    const before=(await studentSession.request(`/student/applications/${application}/signatures/mentor`)).bytes;
+    const png=await sharp({create:{width:80,height:32,channels:3,background:'navy'}}).png().toBuffer();
+    const updated=await staffSession.request('/signatures',png);
+    assert.equal(updated.status,201,JSON.stringify(updated.error));
+    assert.notEqual(updated.data.id,adviser.signature);
+    const after=(await studentSession.request(`/student/applications/${application}/signatures/mentor`)).bytes;
+    assert.deepEqual(before,after);
+    assert.equal((await foreignStudent.request(`/student/applications/${application}/signatures/mentor`)).status,404);
+    assert.equal((await wrongHod.request(`/signatures/review/hod/${application}/mentor`)).status,404);
+
     for (const kind of ['leave','od']) {
       const more = await Promise.all(Array.from({length:7},(_,index)=>studentSession.request('/student/applications',
         { kind,date:day,description:'Synthetic separate allowance '+index })));

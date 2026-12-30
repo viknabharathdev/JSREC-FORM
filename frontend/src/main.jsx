@@ -2,12 +2,14 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
-import { AppShell, CollegeHeader, portals, Waiting } from './components/shell.jsx';
+import { AppShell, CollegeHeader, Waiting } from './components/shell.jsx';
 import { Boundary, Empty, Notice, Toasts } from './components/ui.jsx';
 import { Activation, Home, LoginRoute, Recovery, StaffSetup } from './pages/access.jsx';
 import { AdminAccounts, AdminAssignments, AdminAudit, AdminExplorer, AdminHome, AdminInvitations, AdminLayout, AdminSettings, AdminStaff, AdminStudent } from './pages/admin.jsx';
-import { HomeWorkspace, MissingWorkspacePage, Notifications, Profile } from './pages/shared.jsx';
+import { MissingWorkspacePage, Notifications, Profile } from './pages/shared.jsx';
 import { StudentApplication, StudentApplications, StudentDashboard, StudentFine, StudentFines, StudentSemester, StudentSemesters } from './pages/student.jsx';
+import { ReviewIndex, SignatureSettings, StaffDashboard, StaffDirectory, StaffFolder, StaffFolders, StaffPayment, StaffPayments,
+  StaffReview, StaffReviews, StaffSemester, StaffStudent, UnassignedReviews } from './pages/staff.jsx';
 import { SessionProvider, useSession } from './session.jsx';
 import './styles/base.css';
 import './styles/portal.css';
@@ -68,11 +70,34 @@ function App() {
         <Route path="notifications" element={<Notifications />} />
         <Route path="*" element={<MissingWorkspacePage />} />
       </Route>
-      {Object.keys(portals).filter(role=>['faculty','hod'].includes(role)).map(role => <Route key={role} path={role} element={<Guard role={role} />}>
-        <Route index element={<HomeWorkspace />} />
-        <Route path="profile" element={<Profile />} />
-        <Route path="notifications" element={<Notifications />} />
-        <Route path="*" element={<MissingWorkspacePage />} />
+      {['faculty','hod'].map(role => <Route key={role} path={role} element={<Guard role={role}/>}>
+        <Route index element={<StaffDashboard/>}/>
+        <Route path="classes" element={<StaffFolders/>}/>
+        <Route path="classes/:id" element={<StaffFolder/>}/>
+        <Route path="classes/:id/students/:student" element={<StaffStudent scope="classes"/>}/>
+        <Route path="semesters/:id" element={<StaffSemester/>}/>
+        <Route path="reviews" element={<ReviewIndex/>}/>
+        <Route path="reviews/:stage" element={<StaffReviews/>}/>
+        <Route path="reviews/:stage/:id" element={<StaffReview/>}/>
+        <Route path="signature" element={<SignatureSettings/>}/>
+        <Route path="profile" element={<Profile/>}/>
+        <Route path="notifications" element={<Notifications/>}/>
+        {role==='faculty'?<>
+          <Route path="groups" element={<StaffFolders group/>}/>
+          <Route path="groups/:id" element={<StaffFolder group/>}/>
+          <Route path="groups/:id/students/:student" element={<StaffStudent scope="groups"/>}/>
+          <Route path="records" element={<StaffDirectory/>}/>
+          <Route path="records/:id" element={<StaffStudent/>}/>
+          <Route path="payments" element={<Navigate to="/faculty/payments/advisor" replace/>}/>
+          <Route path="payments/:stage" element={<StaffPayments/>}/>
+          <Route path="payments/:stage/:id" element={<StaffPayment/>}/>
+        </>:<>
+          <Route path="students" element={<StaffDirectory/>}/>
+          <Route path="students/:id" element={<StaffStudent/>}/>
+          <Route path="faculty" element={<StaffDirectory faculty/>}/>
+          <Route path="unassigned" element={<UnassignedReviews/>}/>
+        </>}
+        <Route path="*" element={<MissingWorkspacePage/>}/>
       </Route>)}
       <Route path="*" element={<main className="content" id="main-content"><Empty title="This page could not be found" /></main>} />
     </Route>

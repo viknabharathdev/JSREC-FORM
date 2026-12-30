@@ -344,6 +344,7 @@ CP-018 verification covered 109 SQLite tests, the 108-test MySQL 8.4.13 suite, a
 | CP-020.3 | React Bento design system, four login pages, account activation, profiles and responsive navigation | Verified |
 | CP-020.4 | Administrator explorer, idempotent CSE setup, roster drafts, accounts, invitations, and assignment history | Focused checks passed |
 | CP-020.5 | Student dashboard, single-date forms, separate allowances, payments, and shared semester records | Focused checks passed |
-| CP-020.6–CP-020.9 | Faculty and HOD, official PDFs, integration, and release | Pending |
+| CP-020.6 | Faculty and HOD workspaces, exact-register mentorship, sequential reviews, advisor fines, and signature settings | Focused checks passed |
+| CP-020.7–CP-020.9 | Official PDFs, integration, and release | Pending |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.
