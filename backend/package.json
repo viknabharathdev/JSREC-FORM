@@ -6,13 +6,18 @@
   "scripts": {
     "start": "node --env-file-if-exists=../.env src/server.js",
     "dev": "node --watch --env-file-if-exists=../.env src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "db:migrate": "node --env-file-if-exists=../.env src/db/maintenance.js migrate",
+    "signatures:import": "node --env-file-if-exists=../.env src/db/maintenance.js import-signatures",
+    "signatures:export": "node --env-file-if-exists=../.env src/db/maintenance.js export-signatures"
   },
   "dependencies": {
     "cookie": "^1.0.2",
+    "csv-parse": "^7.0.3",
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "mysql2": "^3.15.0",
+    "sharp": "^0.35.6",
     "unicode-case-folding": "^2.1.0",
     "zod": "^4.1.0"
   }

@@ -9,7 +9,7 @@ async function main() {
   try { ready = await schemaReady(pool); } catch { /* Display an actionable error without exposing driver context. */ }
   if (!ready) {
     await pool.end();
-    throw new Error('Check your MySQL 8.4 connection settings and confirm the database is at V1 schema revision 0018.');
+    throw new Error('Check MySQL 8.4 connectivity, apply V2 migrations to revision 0018, and import private V1 signatures.');
   }
   const server = createApp(config, pool).listen(config.port, config.host, () => {
     console.log(`JSREC-FORM V2 is listening on ${config.host}:${config.port}`);

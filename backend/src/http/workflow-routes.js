@@ -4,7 +4,7 @@ import { authenticated } from '../auth/http.js';
 import { lockedAccount } from '../auth/service.js';
 import { one, rows, transaction } from '../db/mysql.js';
 import { applicationDetails, applicationSelect, applicationSummary, currentStudent, like, ownedApplication,
-  reviewStage, scopedReview, settings, stages, timestampFields } from '../domain/queries.js';
+  reviewStage, scopedReview, semesterLimits, settings, stages, timestampFields } from '../domain/queries.js';
 import { assignFine, decide, ownedFine, paymentHistory, recordPayment, reviewBlock, submitApplication, verifyPayment } from '../domain/workflow.js';
 import { date, id, notFound, pageQuery, paginated, respond } from './contracts.js';
 
@@ -36,9 +36,8 @@ export function studentRoutes(pool, config) {
     const term = current.length === 1 ? current[0] : null;
     const usage = term?.sheet_id ? await rows(pool, 'SELECT kind,COUNT(*) AS used FROM application WHERE sheet_id=? GROUP BY kind', [term.sheet_id]) : [];
     const used = Object.fromEntries(usage.map(row => [row.kind, row.used]));
-    const remaining = policy.typeAllowance ? Object.fromEntries(Object.entries(policy.typeAllowance)
-      .map(([type, limit]) => [type, Math.max(0, limit - (used[type] ?? 0))]))
-      : Math.max(0, policy.allowance - (used.leave ?? 0) - (used.od ?? 0));
+    const remaining = Object.fromEntries(Object.entries(semesterLimits)
+      .map(([type, limit]) => [type, Math.max(0, limit - (used[type] ?? 0))]));
     respond(res, {
       profile: { name: req.actor.name, registerNumber: req.actor.identifier },
       term, stats, fines: fineStats, recent: last.map(applicationSummary), remaining, unread: notices.unread,
@@ -57,8 +56,7 @@ export function studentRoutes(pool, config) {
     respond(res, await applicationDetails(pool, item));
   });
   router.post('/applications', async (req, res) => {
-    const input = z.object({ kind, fromDate: date, toDate: date, description: z.string().trim().min(1).max(500),
-      mentorInformed: z.boolean(), advisorInformed: z.boolean() }).strict().parse(req.body);
+    const input = z.object({ kind, date, description: z.string().trim().min(1).max(500) }).strict().parse(req.body);
     respond(res, await submitApplication(pool, config, req.actor, input), 201);
   });
   router.get('/fines', async (req, res) => {
@@ -123,10 +121,10 @@ export function reviewRoutes(pool, config) {
     respond(res, { ...data, stage: selected, blocker, signatureVersionId: signature?.id ?? null });
   });
   router.post('/:stage/:id/decision', async (req, res) => {
-    const input = z.object({ decision: z.enum(['approve', 'reject']), remarks, signatureVersionId: id.nullish() })
+    const input = z.object({ decision: z.enum(['approve', 'reject']), remarks, signatureVersionId: id.nullish(), advisorInformed: z.literal(true).optional() })
       .strict().refine(value => value.decision !== 'reject' || value.remarks, { path: ['remarks'], message: 'Enter a rejection reason.' })
       .parse(req.body);
-    respond(res, await decide(pool, config, req.actor, stage.parse(req.params.stage), id.parse(req.params.id), input));
+    respond(res, await decide(pool, req.actor, stage.parse(req.params.stage), id.parse(req.params.id), input));
   });
   router.post('/:stage/:id/fine', authenticated('faculty'), async (req, res) => {
     const input = z.object({ amount: z.string().trim().regex(/^[0-9]{1,8}(?:\.[0-9]{1,2})?$/),
@@ -144,7 +142,7 @@ export function paymentRoutes(pool) {
     const { page, q, status } = pageQuery.extend({ status: z.enum(['pending_verification', 'outstanding', 'verified']).default('pending_verification') }).parse(req.query);
     const items = await rows(pool, `SELECT f.id,f.application_id,f.amount,f.reason,f.status,f.stage,s.registration_number,s.name AS student_name
       FROM fine f JOIN application a ON a.id=f.application_id JOIN semester_sheet sh ON sh.id=a.sheet_id
-      JOIN student s ON s.id=sh.student_id WHERE f.reviewer_id=? AND f.stage=? AND f.status=? AND ${searchable}
+      JOIN student s ON s.id=sh.student_id WHERE a.advisor_id=? AND f.stage=? AND f.status=? AND ${searchable}
       ORDER BY f.id DESC LIMIT 31 OFFSET ?`, [req.actor.facultyId, selected, status, like(q), like(q), (page - 1) * 30]);
     paginated(res, items, page);
   });

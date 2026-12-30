@@ -14,6 +14,9 @@
     "dev": "node scripts/dev.mjs",
     "build": "npm run build --workspace frontend",
     "start": "npm run start --workspace backend",
-    "test": "npm test --workspace backend"
+    "test": "npm test --workspace backend",
+    "db:migrate": "npm run db:migrate --workspace backend",
+    "signatures:import": "npm run signatures:import --workspace backend",
+    "signatures:export": "npm run signatures:export --workspace backend"
   }
 }

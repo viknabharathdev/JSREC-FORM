@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
 import { createHash, pbkdf2Sync, randomBytes } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
@@ -16,14 +13,12 @@ if (schema && !/^jsrec_v2_test_[a-z0-9_]+$/.test(schema)) {
 
 test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds and all three signatures',
   { skip: !schema, timeout: 60_000 }, async t => {
-    const signatureDirectory = await mkdtemp(join(tmpdir(), 'jsrec-v2-signatures-'));
     const config = loadConfig({
       ...process.env, SECRET_KEY: randomBytes(48).toString('hex'), JSREC_ENV: 'testing',
-      MYSQL_DATABASE: schema, JSREC_SIGNATURE_DIRECTORY: signatureDirectory,
+      MYSQL_DATABASE: schema,
     });
     const pool = database(config.database);
     t.after(() => pool.end());
-    t.after(() => rm(signatureDirectory, { force: true, recursive: true }));
     assert.equal(await schemaReady(pool), true);
     const suffix = randomBytes(5).toString('hex').toUpperCase();
     const password = randomBytes(20).toString('hex');
@@ -49,6 +44,10 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       if (role === 'hod') await rows(pool, 'INSERT INTO department_hod (department_id,faculty_id) VALUES (?,?)', [departmentId, faculty]);
       return { role, code, faculty, account, departmentId };
     };
+    const adminCode = 'ADMIN' + suffix;
+    const adminId = await add("INSERT INTO account (identifier,password_hash,role,active) VALUES (?,?,'admin',1)",[adminCode,old]);
+    await rows(pool,'INSERT INTO administrator (account_id,name,scopes) VALUES (?,?,?)',
+      [adminId,'Synthetic operator','academic,accounts,invitations,settings,audit']);
     const adviser = await staff('faculty', 'FAC', department);
     const head = await staff('hod', 'HOD', department);
     const otherHead = await staff('hod', 'OTHOD', otherDepartment);
@@ -76,9 +75,9 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     for (const reviewer of [adviser, head]) {
       const key = randomBytes(16).toString('hex');
       const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRFwAAAAASUVORK5CYII=', 'base64');
-      await writeFile(join(signatureDirectory, key + '.png'), bytes);
       reviewer.signature = await add(`INSERT INTO signature_version (reviewer_id,storage_key,sha256,created_at,activated_at,active_slot)
         VALUES (?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),1)`, [reviewer.faculty, key, createHash('sha256').update(bytes).digest('hex')]);
+      await rows(pool,'INSERT INTO signature_version_image (version_id,content) VALUES (?,?)',[reviewer.signature,bytes]);
     }
 
     const server = createApp(config, pool, () => {}).listen(0, '127.0.0.1');
@@ -112,6 +111,35 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       return { request, refresh, login };
     }
 
+    const administrator = browser();
+    await administrator.login({ role:'admin',code:adminCode });
+    assert.equal((await administrator.request('/admin/explorer/initialize',{})).status,403);
+    assert.equal((await administrator.request('/auth/confirm',{ password })).status,200);
+    const future = String(2100+Number.parseInt(suffix.slice(0,4),16)%1000);
+    const academic = await administrator.request('/admin/catalog/year',
+      { values:{name:'Synthetic '+suffix,startsOn:future+'-06-01',endsOn:String(Number(future)+1)+'-06-01'} });
+    assert.equal(academic.status,201,JSON.stringify(academic.error));
+    const category = await administrator.request('/admin/explorer/setup-cse',{yearId:academic.data.id});
+    assert.equal(category.status,200,JSON.stringify(category.error));
+    assert.equal(category.data.added,6);
+    assert.equal((await administrator.request('/admin/explorer/setup-cse',{yearId:academic.data.id})).data.added,0);
+    const values = { name:'Even Semester',academicYearId:academic.data.id,startsOn:future+'-12-30',endsOn:String(Number(future)+1)+'-04-30' };
+    const trail=[category.data.departmentId,academic.data.id];
+    const rejected=await administrator.request('/admin/catalog/semester',{ trail,values:{...values,endsOn:String(Number(future)+1)+'-06-02'} });
+    assert.equal(rejected.status,422);
+    assert.match(rejected.error.fields.endsOn,/exclusive end/);
+    const term=await administrator.request('/admin/catalog/semester',{ trail,values });
+    assert.equal(term.status,201,JSON.stringify(term.error));
+    const target = await one(pool,'SELECT id FROM class_folder WHERE academic_year_id=? ORDER BY id LIMIT 1',[academic.data.id]);
+    const code='ROSTER'+suffix;
+    const csv='registration_number,name,college_email,class_id,starts_on,mentor_group_id\n'+
+      [code,'Synthetic roster student',code+'@institution.example',target.id,future+'-07-01',''].join(',')+'\n';
+    const preview=await administrator.request('/admin/roster/preview',{ csv,classId:target.id });
+    assert.equal(preview.status,201,JSON.stringify(preview.error));
+    assert.equal(await one(pool,'SELECT id FROM student WHERE registration_number=?',[code]),null);
+    assert.equal((await administrator.request(`/admin/roster/${preview.data.draft}/confirm`,{ confirm:true })).status,200);
+    assert.ok(await one(pool,'SELECT id FROM student WHERE registration_number=?',[code]));
+
     const studentSession = browser();
     await studentSession.refresh();
     assert.equal((await studentSession.request('/auth/login/student', { identifier: author.code, password },
@@ -129,8 +157,7 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       assert.equal((await session.request('/notifications')).status, 403);
       assert.equal((await session.request('/auth/department', { departmentId: actor.departmentId, confirmed: true })).status, 200);
     }
-    const input = { kind: 'leave', fromDate: day, toDate: day, description: 'Synthetic test leave',
-      mentorInformed: false, advisorInformed: true };
+    const input = { kind: 'leave', date: day, description: 'Synthetic test leave' };
     const attempts = await Promise.all([studentSession.request('/student/applications', input),
       studentSession.request('/student/applications', input)]);
     assert.deepEqual(attempts.map(result => result.status).sort(), [201, 409]);
@@ -139,27 +166,32 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.equal((await wrongHod.request('/reviews/hod/' + application)).status, 404);
     assert.equal((await hodSession.request(`/reviews/hod/${application}/decision`,
       { decision: 'approve', signatureVersionId: head.signature })).status, 409);
-    const fine = await staffSession.request(`/reviews/mentor/${application}/fine`, { amount: '125', reason: 'Offline review' });
-    assert.equal(fine.status, 201, JSON.stringify(fine.error));
-    assert.equal((await staffSession.request(`/reviews/mentor/${application}/decision`,
-      { decision: 'approve', signatureVersionId: adviser.signature })).status, 409);
+    const fineInput={ amount:'125',reason:'Student did not inform the advisor' };
+    assert.equal((await staffSession.request(`/reviews/mentor/${application}/fine`,fineInput)).status,403);
+    const approveMentor=()=>staffSession.request(`/reviews/mentor/${application}/decision`,{ decision:'approve',signatureVersionId:adviser.signature });
+    assert.deepEqual((await Promise.all([approveMentor(),approveMentor()])).map(result=>result.status).sort(),[200,409]);
+    const fine=await staffSession.request(`/reviews/advisor/${application}/fine`,fineInput);
+    assert.equal(fine.status,201,JSON.stringify(fine.error));
+    const approveAdvisor=()=>staffSession.request(`/reviews/advisor/${application}/decision`,{ decision:'approve',signatureVersionId:adviser.signature });
+    assert.equal((await approveAdvisor()).status,409);
     assert.equal((await studentSession.request(`/student/fines/${fine.data.id}/payment`,
-      { method: 'cash', paymentDate: day })).status, 201);
-    const payment = (await staffSession.request(`/payments/mentor/${fine.data.id}`)).data.payments[0].id;
-    assert.equal((await staffSession.request(`/payments/mentor/${fine.data.id}/verification`,
-      { decision: 'verified', declarationId: payment })).status, 200);
-    assert.equal((await studentSession.request('/student/applications/' + application)).data.status, 'pending_mentor');
-    for (const role of ['mentor', 'advisor', 'hod']) {
-      const session = role === 'hod' ? hodSession : staffSession;
-      const signatureVersionId = role === 'hod' ? head.signature : adviser.signature;
-      const decide = () => session.request(`/reviews/${role}/${application}/decision`, { decision: 'approve', signatureVersionId });
-      if (role === 'mentor') assert.deepEqual((await Promise.all([decide(), decide()])).map(result => result.status).sort(), [200, 409]);
-      else assert.equal((await decide()).status, 200);
-    }
+      { method:'cash',paymentDate:day })).status,201);
+    const payment=(await staffSession.request(`/payments/advisor/${fine.data.id}`)).data.payments[0].id;
+    assert.equal((await staffSession.request(`/payments/advisor/${fine.data.id}/verification`,
+      { decision:'verified',declarationId:payment })).status,200);
+    assert.equal((await studentSession.request('/student/applications/'+application)).data.status,'pending_advisor');
+    assert.equal((await approveAdvisor()).status,200);
+    assert.equal((await hodSession.request(`/reviews/hod/${application}/decision`,{ decision:'approve',signatureVersionId:head.signature })).status,200);
     const result = (await studentSession.request('/student/applications/' + application)).data;
     assert.equal(result.status, 'approved');
     assert.deepEqual(result.decisions.map(decision => decision.stage), ['mentor', 'advisor', 'hod']);
     assert.ok(result.decisions.every(decision => decision.signature_version_id && /Z$/.test(decision.decided_at)));
+    for (const kind of ['leave','od']) {
+      const more = await Promise.all(Array.from({length:7},(_,index)=>studentSession.request('/student/applications',
+        { kind,date:day,description:'Synthetic separate allowance '+index })));
+      assert.equal(more.filter(item=>item.status===201).length,kind==='leave'?5:6);
+      assert.equal(more.filter(item=>item.status===409).length,kind==='leave'?2:1);
+    }
     await rows(pool, 'UPDATE account SET active=0 WHERE id=?', [author.account]);
     assert.equal((await studentSession.request('/student/dashboard')).status, 401);
   });

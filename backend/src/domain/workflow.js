@@ -2,10 +2,10 @@ import { caseFold } from 'unicode-case-folding';
 import { digest } from '../auth/crypto.js';
 import { lockedAccount } from '../auth/service.js';
 import { one, rows, transaction } from '../db/mysql.js';
-import { conflict, invalid, notFound } from '../http/contracts.js';
+import { conflict, forbidden, invalid, notFound } from '../http/contracts.js';
 import { auditAdmin, notifyReviewer, notifyStudent } from './events.js';
-import { applicationSelect, currentStudent, scopedReview, settings } from './queries.js';
-import { readSignature } from './signature-files.js';
+import { applicationSelect, currentStudent, scopedReview, semesterLimits, settings } from './queries.js';
+import { readStoredSignature } from './signatures.js';
 import { today } from './time.js';
 
 const nextStatus = { mentor: 'pending_advisor', advisor: 'pending_hod', hod: 'approved' };
@@ -34,29 +34,22 @@ export async function submitApplication(pool, config, actor, input) {
     if (!current.mentor_id || !current.advisor_id) {
       throw conflict('A mentor and class advisor must be assigned before you can submit.');
     }
-    if (input.fromDate > input.toDate) {
-      throw invalid('Review the application dates.', { toDate: 'To date must be on or after from date.' });
-    }
-    if (input.fromDate < current.starts_on || input.fromDate >= current.ends_on) {
-      throw invalid('Review the application dates.', { fromDate: 'The start date must fall within the current semester.' });
-    }
-    if (input.toDate >= current.ends_on) {
-      throw invalid('Review the application dates.', { toDate: 'The end date must fall within the current semester.' });
+    if (input.date < current.starts_on || input.date >= current.ends_on) {
+      throw invalid('Review the application date.', { date: 'The date must fall within the current semester.' });
     }
     await one(db, 'SELECT id FROM semester_sheet WHERE id=? FOR UPDATE', [current.sheet_id]);
-    const fingerprint = requestDigest(input.kind, input.fromDate, input.toDate, input.description);
+    const fingerprint = requestDigest(input.kind, input.date, input.date, input.description);
     const matching = await one(db, 'SELECT id FROM application WHERE sheet_id=? AND request_digest=?', [current.sheet_id, fingerprint]);
     if (matching) throw conflict('This application has already been submitted.');
-    const limit = policy.typeAllowance?.[input.kind] ?? policy.allowance;
-    const { used } = await one(db, `SELECT COUNT(*) AS used FROM application WHERE sheet_id=? AND (? IS NULL OR kind=?)`,
-      [current.sheet_id, policy.typeAllowance ? input.kind : null, input.kind]);
-    if (used >= limit) throw conflict('The semester application allowance has been used.');
+    const { used } = await one(db, 'SELECT COUNT(*) AS used FROM application WHERE sheet_id=? AND kind=?',
+      [current.sheet_id, input.kind]);
+    if (used >= semesterLimits[input.kind]) throw conflict('You have used all six entries for this application type.');
     const result = await rows(db, `INSERT INTO application
       (sheet_id,kind,from_date,to_date,description,mentor_informed,advisor_informed,submitted_at,
        mentor_id,advisor_id,class_folder_id,hod_id,request_digest)
       VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(),?,?,?,?,?)`,
-    [current.sheet_id, input.kind, input.fromDate, input.toDate, input.description,
-      input.mentorInformed, input.advisorInformed, current.mentor_id, current.advisor_id, current.class_folder_id,
+    [current.sheet_id, input.kind, input.date, input.date, input.description,
+      false, false, current.mentor_id, current.advisor_id, current.class_folder_id,
       current.hod_id, fingerprint]);
     await notifyReviewer(db, { ...current, id: result.insertId }, 'mentor');
     return { id: result.insertId, status: 'pending_mentor' };
@@ -77,7 +70,7 @@ export async function reviewBlock(db, application, stage) {
   return null;
 }
 
-export async function decide(pool, config, actor, stage, applicationId, input) {
+export async function decide(pool, actor, stage, applicationId, input) {
   return transaction(pool, async db => {
     await lockedAccount(db, actor);
     const application = await scopedReview(db, actor, stage, applicationId, { lock: true });
@@ -94,9 +87,19 @@ export async function decide(pool, config, actor, stage, applicationId, input) {
         throw invalid('Confirm approval with the current signature shown on the review.');
       }
       try {
-        await readSignature(config.signatureDirectory, signature);
+        await readStoredSignature(db, signature);
       } catch {
         throw invalid('The active signature image is unavailable. Replace it in Signature Settings.');
+      }
+    }
+    if (stage === 'advisor' && input.decision === 'approve') {
+      const fine = await one(db, "SELECT id FROM fine WHERE application_id=? AND stage='advisor'", [applicationId]);
+      if (!fine && input.advisorInformed !== true) {
+        throw invalid('Mark the student informed, or record a fine for an uninformed application.', { advisorInformed: 'Select whether the student informed you.' });
+      }
+      if (!await one(db, 'SELECT application_id FROM advisor_intake WHERE application_id=?', [applicationId])) {
+        await rows(db, `INSERT INTO advisor_intake (application_id,advisor_id,informed,recorded_at)
+          VALUES (?,?,?,UTC_TIMESTAMP())`, [applicationId, actor.facultyId, !fine]);
       }
     }
     const status = input.decision === 'approve' ? nextStatus[stage] : 'rejected';
@@ -114,6 +117,7 @@ export async function decide(pool, config, actor, stage, applicationId, input) {
 }
 
 export async function assignFine(pool, config, actor, stage, applicationId, { amount, reason }) {
+  if (stage !== 'advisor') throw forbidden('Only class advisors can assign a fine.');
   return transaction(pool, async db => {
     await lockedAccount(db, actor);
     const application = await scopedReview(db, actor, stage, applicationId, { lock: true });
@@ -126,6 +130,8 @@ export async function assignFine(pool, config, actor, stage, applicationId, { am
     }
     const result = await rows(db, `INSERT INTO fine (application_id,stage,reviewer_id,amount,reason,assigned_at)
       VALUES (?,?,?,?,?,UTC_TIMESTAMP())`, [applicationId, stage, actor.facultyId, amount, reason]);
+    await rows(db, `INSERT INTO advisor_intake (application_id,advisor_id,informed,recorded_at)
+      VALUES (?,?,0,UTC_TIMESTAMP())`, [applicationId, actor.facultyId]);
     await notifyStudent(db, application.student_id, 'fine_assigned', application.id, stage);
     return { id: result.insertId, status: 'outstanding' };
   });
@@ -133,7 +139,7 @@ export async function assignFine(pool, config, actor, stage, applicationId, { am
 
 export async function ownedFine(db, actor, fineId, stage, lock = false) {
   const student = actor.role === 'student';
-  const filter = student ? 'sh.student_id=?' : 'f.reviewer_id=? AND f.stage=?';
+  const filter = student ? 'sh.student_id=?' : "a.advisor_id=? AND f.stage=?";
   const args = student ? [actor.studentId] : [actor.facultyId, stage];
   const sql = `SELECT f.id,f.application_id,f.amount,f.reason,f.status,f.stage,f.assigned_at,
      s.name AS student_name,s.registration_number,sh.student_id
@@ -166,7 +172,7 @@ export async function recordPayment(pool, actor, fineId, input) {
     [fineId, input.method, input.reference || null, input.paymentDate, input.remarks || null]);
     await rows(db, "UPDATE fine SET status='pending_verification' WHERE id=?", [fineId]);
     const application = await one(db, applicationSelect + ' WHERE a.id=?', [fine.application_id]);
-    await notifyReviewer(db, application, fine.stage, 'payment_recorded');
+    await notifyReviewer(db, application, 'advisor', 'payment_recorded');
     return { status: 'pending_verification' };
   });
 }

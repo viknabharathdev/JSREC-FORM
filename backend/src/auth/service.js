@@ -6,6 +6,8 @@ import * as repo from './repository.js';
 const windowSeconds = 900;
 const fail = () => new ApiError(401, 'invalid_credentials', 'The sign-in details could not be verified.');
 
+export const sessionMinutes = (config, role) => role === 'student' ? config.studentSessionMinutes : config.sessionMinutes;
+
 export const networkKey = (config, address) => purposeKey(config.secret, 'network', address ?? 'unknown');
 const identifierKey = (config, purpose, identifier) =>
   purposeKey(config.secret, `${purpose}-identifier`, identifier);
@@ -82,7 +84,7 @@ export async function login(pool, config, { role, identifier, password }, networ
     if (!current?.active || current.role !== role || current.password_hash !== account.password_hash) throw fail();
     if (replacement) await rows(db, 'UPDATE account SET password_hash=? WHERE id=?', [replacement, current.id]);
     if (previous) await repo.revokeSession(db, previous.digest);
-    await repo.createSession(db, current.id, digest(next), config.sessionMinutes);
+    await repo.createSession(db, current.id, digest(next), sessionMinutes(config, role));
     await repo.audit(db, 'login', role, current.id, network);
     await clearAttempts(db, config, 'login', code);
   });

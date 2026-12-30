@@ -2,6 +2,7 @@ import { one, rows } from '../db/mysql.js';
 import { notFound } from '../http/contracts.js';
 import { today, utc } from './time.js';
 
+export const semesterLimits = Object.freeze({ leave: 6, od: 6 });
 export const stages = ['mentor', 'advisor', 'hod'];
 export const reviewerColumn = stage => {
   if (!stages.includes(stage)) throw notFound();
@@ -13,10 +14,9 @@ export const timestampFields = (row, keys) =>
 
 export async function settings(db, config) {
   const entries = await rows(db, `SELECT \`key\`,value FROM institutional_setting
-    WHERE \`key\` IN ('SEMESTER_ALLOWANCE','FINE_MAX_AMOUNT','POLL_SECONDS','PAUSED_YEAR','PAUSED_SEMESTER')`);
+    WHERE \`key\` IN ('FINE_MAX_AMOUNT','POLL_SECONDS','PAUSED_YEAR','PAUSED_SEMESTER')`);
   const stored = Object.fromEntries(entries.map(record => [record.key, record.value]));
   return {
-    allowance: Number(stored.SEMESTER_ALLOWANCE ?? config.allowance), typeAllowance: config.typeAllowance,
     fineMax: stored.FINE_MAX_AMOUNT ?? config.fineMax, poll: Number(stored.POLL_SECONDS ?? 30),
     pausedYear: Number(stored.PAUSED_YEAR ?? 0), pausedSemester: Number(stored.PAUSED_SEMESTER ?? 0),
   };

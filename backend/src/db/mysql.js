@@ -37,7 +37,8 @@ export async function transaction(pool, work) {
 export async function schemaReady(db) {
   const result = await one(db, `SELECT VERSION() AS version,
     (SELECT version_num FROM alembic_version LIMIT 1) AS revision,
-    (SELECT COUNT(*) FROM account WHERE 1=0) AS account_check,
-    (SELECT COUNT(*) FROM semester_sheet WHERE 1=0) AS sheet_check`);
-  return /^8\.4\./.test(result.version) && result.revision === '0018';
+    (SELECT MAX(version) FROM jsrec_v2_revision) AS v2_revision,
+    EXISTS (SELECT 1 FROM signature_version v LEFT JOIN signature_version_image i
+      ON i.version_id=v.id WHERE i.version_id IS NULL) AS unmigrated_signatures`);
+  return /^8\.4\./.test(result.version) && result.revision === '0018' && result.v2_revision === 1 && !result.unmigrated_signatures;
 }

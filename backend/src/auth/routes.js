@@ -34,7 +34,7 @@ export function authRoutes(pool, config, security) {
     const role = roles.parse(req.params.role);
     const credentials = z.object({ identifier, password: knownPassword }).strict().parse(req.body);
     const result = await login(pool, config, { role, ...credentials }, network(req), req.cookieValue('session'));
-    security.issueSession(res, result.next);
+    security.issueSession(res, result.next, role);
     respond(res, publicIdentity(result.identity));
   });
   router.post('/logout', async (req, res) => {
@@ -77,11 +77,12 @@ export function authRoutes(pool, config, security) {
     }
   });
   router.post('/activate', async (req, res) => {
-    const input = z.object(matching).strict().refine(checkMatch, matchIssue).parse(req.body);
+    const input = z.object({ ...matching, departmentId: id, yearLevelId: id, sectionId: id })
+      .strict().refine(checkMatch, matchIssue).parse(req.body);
     const client = network(req);
     await limit(pool, config, 'register', 'student', null, client);
     try {
-      const result = await register(pool, config, security.claim(req, 'invitation'), input.password, client);
+      const result = await register(pool, security.claim(req, 'invitation'), input, client);
       security.clear(res, 'invitation');
       respond(res, result, 201);
     } catch (error) {
@@ -146,7 +147,7 @@ export function accountRoutes(pool, config, security) {
     const client = networkKey(config, req.ip);
     await limit(pool, config, 'password', req.actor.role, String(req.actor.id), client);
     const next = await changePassword(pool, config, req.actor, input.current, input.password, client);
-    security.issueSession(res, next);
+    security.issueSession(res, next, req.actor.role);
     respond(res, { changed: true });
   });
   return router;

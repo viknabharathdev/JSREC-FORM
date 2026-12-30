@@ -1,7 +1,7 @@
 import { parse } from 'cookie';
 import { forbidden, unauthorized } from '../http/contracts.js';
 import { equal, sign, token, unsign } from './crypto.js';
-import { readIdentity } from './service.js';
+import { readIdentity, sessionMinutes } from './service.js';
 
 const path = '/api/v1';
 
@@ -24,7 +24,7 @@ export function security(config, pool) {
       const existing = req.cookieValue('csrf');
       const subject = req.actor?.digest ?? 'anonymous';
       if (unsign(config.secret, 'csrf', existing)?.[0] === subject) return existing;
-      const age = config.sessionMinutes * 60_000;
+      const age = sessionMinutes(config, req.actor?.role) * 60_000;
       const value = sign(config.secret, 'csrf', [subject, token()], Date.now() + age);
       set(res, 'csrf', value, age);
       return value;
@@ -39,11 +39,11 @@ export function security(config, pool) {
       }
       next();
     },
-    issueSession(res, raw) {
+    issueSession(res, raw, role) {
       clear(res, 'csrf');
       clear(res, 'fresh');
       clear(res, 'invitation');
-      set(res, 'session', raw, config.sessionMinutes * 60_000);
+      set(res, 'session', raw, sessionMinutes(config, role) * 60_000);
     },
     clearSession(res) {
       for (const key of ['session', 'csrf', 'fresh', 'invitation']) clear(res, key);

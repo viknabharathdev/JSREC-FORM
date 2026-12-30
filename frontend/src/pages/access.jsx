@@ -160,6 +160,10 @@ export function Activation() {
           {Object.entries({ Name: profile.name, 'Register number': profile.registration_number, Class: profile.class_name,
             'Academic year': profile.academic_year }).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
         </dl>
+        {[['departmentId','Department','department_id','department'],['yearLevelId','Year of study','year_level_id','year_level'],
+          ['sectionId','Section','section_id','section']].map(([name,label,key,text])=><Field key={name} label={label} required>{attributes=>
+          <select {...attributes} name={name} defaultValue=""><option value="">Select {label.toLowerCase()}</option>
+            <option value={profile[key]}>{profile[text]}</option></select>}</Field>)}
         <PasswordField isNew hint="Use at least 12 characters." error={error?.fields.password} />
         <PasswordField isNew name="confirmation" label="Confirm password" toggle={false} error={error?.fields.confirmation} />
       </>}

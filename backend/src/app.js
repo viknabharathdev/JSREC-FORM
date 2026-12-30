@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { security as apiSecurity } from './auth/http.js';
 import { accountRoutes, authRoutes } from './auth/routes.js';
 import { schemaReady } from './db/mysql.js';
+import { adminRoutes } from './http/admin-routes.js';
 import { ApiError, errors, notFound, respond } from './http/contracts.js';
 import { notificationRoutes, paymentRoutes, reviewRoutes, studentRoutes } from './http/workflow-routes.js';
 
@@ -39,13 +40,14 @@ export function createApp(config, pool, logger = record => console.log(JSON.stri
     try { ready = await schemaReady(pool); } catch { ready = false; }
     res.set('Cache-Control', 'no-store');
     if (!ready) throw new ApiError(503, 'database_unavailable',
-      'MySQL 8.4 is unavailable or its schema is out of date. Check connection settings and revision 0018.');
+      'MySQL 8.4 is unavailable or its schema is out of date. Check connection settings, the V2 migration, and signature import.');
     respond(res, { status: 'ready', schema: '0018' });
   });
   const security = apiSecurity(config, pool);
   api.use(security.context, security.csrf);
-  api.use(express.json({ limit: '1mb' }));
+  api.use(express.json({ limit: '2mb' }));
   api.use('/auth', authRoutes(pool, config, security));
+  api.use('/admin', adminRoutes(pool, config, security));
   api.use('/account', accountRoutes(pool, config, security));
   api.use('/student', studentRoutes(pool, config));
   api.use('/reviews', reviewRoutes(pool, config));

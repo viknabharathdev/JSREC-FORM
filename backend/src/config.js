@@ -19,10 +19,8 @@ const environment = z.object({
   JSREC_PUBLIC_ORIGIN: z.url().optional(),
   JSREC_TRUSTED_PROXY_HOPS: integer(0, 0, 5),
   JSREC_AUTH_SESSION_MINUTES: integer(480, 5, 1440),
+  JSREC_STUDENT_SESSION_MINUTES: integer(undefined, 5, 14400).optional(),
   JSREC_AUTH_NETWORK_ATTEMPTS: integer(120, 10, 10000),
-  JSREC_SEMESTER_ALLOWANCE: integer(6, 0, 999999999),
-  JSREC_LEAVE_ALLOWANCE: integer(undefined, 0, 999999999).optional(),
-  JSREC_OD_ALLOWANCE: integer(undefined, 0, 999999999).optional(),
   JSREC_FINE_MAX_AMOUNT: z.string().regex(/^[0-9]{1,8}(?:\.[0-9]{1,2})?$/).refine(value => Number(value) > 0).default('99999999.99'),
   JSREC_SIGNATURE_DIRECTORY: z.string().min(1).optional(),
 });
@@ -45,16 +43,13 @@ export function loadConfig(env = process.env) {
   if (secure && !e.JSREC_SIGNATURE_DIRECTORY) {
     throw new Error('Set JSREC_SIGNATURE_DIRECTORY to the private persistent signature directory.');
   }
-  if ((e.JSREC_LEAVE_ALLOWANCE === undefined) !== (e.JSREC_OD_ALLOWANCE === undefined)) {
-    throw new Error('Set both JSREC_LEAVE_ALLOWANCE and JSREC_OD_ALLOWANCE or omit both.');
-  }
 
   return {
     secure, secret: e.SECRET_KEY, host: e.JSREC_HOST, port: e.JSREC_PORT,
     origin: origin.origin, trustedHops: e.JSREC_TRUSTED_PROXY_HOPS,
     sessionMinutes: e.JSREC_AUTH_SESSION_MINUTES, networkAttempts: e.JSREC_AUTH_NETWORK_ATTEMPTS,
-    allowance: e.JSREC_SEMESTER_ALLOWANCE, fineMax: e.JSREC_FINE_MAX_AMOUNT,
-    typeAllowance: e.JSREC_LEAVE_ALLOWANCE === undefined ? null : { leave: e.JSREC_LEAVE_ALLOWANCE, od: e.JSREC_OD_ALLOWANCE },
+    studentSessionMinutes: e.JSREC_STUDENT_SESSION_MINUTES ?? e.JSREC_AUTH_SESSION_MINUTES,
+    fineMax: e.JSREC_FINE_MAX_AMOUNT,
     signatureDirectory: resolve(root, e.JSREC_SIGNATURE_DIRECTORY ?? 'instance/signatures'),
     staticDirectory: resolve(root, 'frontend/dist'),
     database: {

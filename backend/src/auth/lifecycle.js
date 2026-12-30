@@ -4,7 +4,7 @@ import { today } from '../domain/time.js';
 import { conflict, forbidden, invalid } from '../http/contracts.js';
 import { digest, equal, hashPassword, token, verifyPassword } from './crypto.js';
 import * as repo from './repository.js';
-import { clearAttempts, lockedAccount } from './service.js';
+import { clearAttempts, lockedAccount, sessionMinutes } from './service.js';
 
 const invalidInvitation = () => invalid('Registration could not be verified. Check the invitation and roster details or contact the college office.');
 const invalidRecovery = () => invalid('Recovery could not be verified. Check your details or contact the college office.');
@@ -18,7 +18,8 @@ export async function invitations(db, invitationDigest, lock = false) {
   const day = today();
   const enrollment = await one(db, `
     SELECT s.id AS student_id, s.registration_number, s.name, d.name AS department,
-      c.name AS class_name, y.name AS academic_year, lvl.name AS year_level, sec.name AS section
+      c.name AS class_name, y.name AS academic_year, lvl.name AS year_level, sec.name AS section,
+      c.department_id, c.year_level_id, c.section_id
     FROM class_enrollment e JOIN student s ON s.id=e.student_id
     JOIN class_folder c ON c.id=e.class_folder_id JOIN academic_year y ON y.id=c.academic_year_id
     JOIN department d ON d.id=c.department_id JOIN year_level lvl ON lvl.id=c.year_level_id
@@ -40,11 +41,15 @@ export async function verifyInvitation(db, code, email) {
   return { claim, profile };
 }
 
-export async function register(pool, config, claim, password, network) {
+export async function register(pool, claim, input, network) {
   await invitations(pool, claim);
-  const hashed = await hashPassword(password);
+  const hashed = await hashPassword(input.password);
   return transaction(pool, async db => {
     const { enrollment } = await invitations(db, claim, true);
+    if (enrollment.department_id !== input.departmentId || enrollment.year_level_id !== input.yearLevelId ||
+        enrollment.section_id !== input.sectionId) {
+      throw invalid('Select the department, year of study, and section authorized by your verified roster.');
+    }
     const existing = await one(db, 'SELECT id FROM account WHERE identifier=? OR student_id=?',
       [enrollment.registration_number, enrollment.student_id]);
     if (existing) throw invalidInvitation();
@@ -95,7 +100,7 @@ export async function changePassword(pool, config, actor, current, replacement, 
     await rows(db, 'UPDATE account SET password_hash=? WHERE id=?', [hashed, actor.id]);
     await repo.revokeAccountSessions(db, actor.id);
     await rows(db, 'DELETE FROM account_recovery WHERE account_id=?', [actor.id]);
-    await repo.createSession(db, actor.id, digest(next), config.sessionMinutes);
+    await repo.createSession(db, actor.id, digest(next), sessionMinutes(config, actor.role));
     await clearAttempts(db, config, 'password', String(actor.id));
     await repo.audit(db, 'password_changed', actor.role, actor.id, network);
     await notify(db, actor.id, 'password_changed');

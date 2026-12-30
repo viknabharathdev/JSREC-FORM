@@ -16,14 +16,14 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 
 - Maintain one continuously updated sheet per student per semester. Each Leave or OD application has its own row with application details, three faculty signature representations, and their approval dates. Use one final semester PDF.
 - Provide a student dashboard with Leave and OD application popups, auto-populated student details, from and to dates, reason or description, mentor and class advisor informed indicators, application and fine statuses, and semester sheet preview. OD has one description field. Keep application fields minimal.
-- Make the allowance configurable and default to six entries until the original semester template and college policy are confirmed.
+- V2 permits six Leave and six On-Duty applications per student per semester. Each request has one application date and one description. Lock the semester sheet while checking usage and duplicates. Preserve stored V1 date ranges and records.
 - Use `references/official-semester-template.pdf` for CP-008. Keep one document with the original two pages, Leave Details and On-Duty Details, and six rows on each. Preserve the college header and crest, department and academic year, register number, student name, year/section/semester, serial number, dates, reason or description, and three reviewer signature columns. Place actual authorized electronic signatures and approval dates in the corresponding cells. The six rows per type do not establish the allowance policy. The reference belongs outside the public static directory.
 - Preserve source PDF vector artwork and table geometry. Generate from one consistent record snapshot with historical signatures and IST approval dates. Use numbered continuation pages and explicitly referenced appendices when the original layout cannot fit all content. Mark every development PDF preview non-final.
 - Disable student PDF downloads by default. Enforce ownership and permission in the server API. Class advisors alone can enable or disable downloads for individuals or their entire assigned class. Mentors and HODs cannot grant downloads. Students download their own sheet, print it, and submit it physically to the advisor. Add bulk advisor export only if requested later.
 
 ## Roles, assignments, and approvals
 
-- Keep demo identity and seed mechanisms test-only. Bind institutional accounts to verified profiles. Student self-service registration requires a single-use invitation issued by an authorized operator for a verified roster contact. Signup cannot change enrollments or reviewer assignments. Provision faculty and HODs through the authorized Admin Portal or institutional CLI. Resolve identities, grants, and ownership server-side.
+- Keep demo identity and seed mechanisms test-only. Bind institutional accounts to verified profiles. Student self-service registration requires a single-use invitation issued by an authorized operator for a verified roster contact. Require the student to select the department, year of study, and section authorized by the verified enrollment. Activation uses that existing class placement and cannot change reviewer assignments. Provision faculty and HODs through the authorized Admin Portal or institutional CLI. Resolve identities, grants, and ownership server-side.
 
 - Account types are Student, Faculty, HOD, and Administrator. Provision administrators only through the operator CLI and scope their permissions. Require fresh password confirmation for sensitive administrative actions. Administrator accounts cannot enter reviewer or student workspaces. Faculty may serve as mentor, class advisor, or both.
 - Expose institutional and authentication audit events only to administrators with Audit Logs access. Exclude passwords, invitation and recovery codes, session tokens, and signature image contents from logs.
@@ -42,10 +42,10 @@ JSREC-FORM is the Jai Shriram Engineering College Leave and On-Duty (OD) semeste
 
 ## Fines and signatures
 
-- Ordinary rejection is terminal. The assigned mentor and advisor can each assign a separate fine at their active stage. A fine holds approval until its issuing reviewer manually verifies payment. Preserve rejected declarations and accept corrected submissions as new records. Verification clears the hold, and the reviewer then makes a separate approval or rejection decision.
+- Ordinary rejection is terminal. Only the assigned class advisor may assign a new fine for an uninformed application. Preserve historical mentor fines and evidence. The saved class advisor may verify those historical payments so existing holds can be resolved. Verification stays separate from approval. Preserve rejected declarations and accept corrected submissions as new records. Verification clears the hold, and the reviewer then makes a separate approval or rejection decision.
 - Make fine amounts configurable. Use synthetic random amounts only for testing. Use manual payment verification without a gateway.
 - On authorized Approve & Sign, record the approval, attach the approving faculty member's stored signature representation to the proper role on the row, and capture the actual approval timestamp. Display approval dates in Indian Standard Time. Preserve the signature version and timestamp permanently, including when regenerating a PDF.
-- Use only synthetic signature images until production authentication and faculty enrollment are available. Store normalized, versioned images outside static directories and serve them only through authorized routes. Approve & Sign records the current confirmed image version with the decision. Preserve legacy unsigned decisions and display the saved time in IST. These representations carry no certificate-based or legal verification.
+- Use only synthetic signature images until production authentication and faculty enrollment are available. Store normalized, immutable signature images in private MySQL BLOB rows and serve them only through authorized routes. Import V1 files with version and digest verification, and retain them for rollback. Approve & Sign records the current confirmed image version with the decision. Preserve legacy unsigned decisions and display the saved time in IST. These representations carry no certificate-based or legal verification.
 
 ## Interface
 
@@ -56,6 +56,8 @@ Organize administration around virtual Department → Academic Year → Semester
 Use the MNC Career Navigator design tokens and Bento component patterns as the reference for responsive V2 layouts. Keep the JSREC institutional identity, accessible light and dark themes, consistent sidebar navigation, reusable controls, and clear feedback. Retain the V1 Jinja2 and Bootstrap reference through parity verification.
 
 Reuse the shared form, feedback, table, and navigation styles across portals. Place validation messages by the affected controls and keep server-side validation authoritative. In semester forms, show the selected academic year's actual dates and use the folder's academic year when launched from the explorer. Treat period ends as exclusive and allow a semester to end at its academic year's exclusive boundary.
+
+Use focused API, database migration, and build checks during development. Perform browser, visual, load, and comprehensive regression testing after implementation.
 
 Scope in-app notifications to their recipient accounts and record them with the relevant transaction. Authorize linked records independently. Pause live refreshes while tabs are hidden or forms are being edited.
 

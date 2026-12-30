@@ -133,3 +133,6 @@
 .record-list li:last-child { border-bottom:0; }
 .record-list li > :is(div,a):first-of-type { min-width:0; margin-right:auto; }
 .record-list li strong { font-weight:650; }
+.explorer-controls { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:.8rem; margin-bottom:.9rem; }
+.explorer-controls .filter-form { flex:1 1 350px; margin-bottom:0; }
+.explorer-controls .btn[aria-pressed=true] { background:var(--tint); border-color:var(--primary); color:var(--primary); }
