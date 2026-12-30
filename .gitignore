@@ -8,3 +8,9 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .coverage
+node_modules/
+frontend/dist/
+backend/.env*
+frontend/.env*
+playwright-report/
+test-results/

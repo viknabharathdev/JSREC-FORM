@@ -27,6 +27,12 @@ Keep the `0018` schema and the V1 reference throughout acceptance. Any needed V2
 
 UI reference checked at MNC Career Navigator revision `c42768eac476cbbae8bda22556f07900aba2860a`. Adapt the Bento grid and cards, typography, color tokens, editable form grids, navigation, and feedback patterns. Retain the JSREC artwork and institutional workflows.
 
+### V2 backend verification
+
+With Node.js 24 and an isolated V1 restore at revision 0018, copy `.env.example` to `.env`, set its MySQL values and a private `SECRET_KEY`, then run `npm ci` and `npm run dev --workspace backend`. Check `GET /api/v1/ready`. The API includes institutional authentication, account lifecycle, student dashboard and submissions, approver and payment inboxes, transactional decisions, and notifications.
+
+`npm test` runs the Node tests. For MySQL integration, supply the connection environment variables and set `JSREC_V2_TEST_SCHEMA` to a disposable `jsrec_v2_test_*` schema restored from the synthetic V1 fixture with an active semester. The test writes synthetic accounts, applications, payment history, and signed decisions to that schema. It reads private signatures through a temporary test directory.
+
 ## Local development
 
 Run these commands from the repository root with Python 3.12 or a supported Python 3.11 installation.
@@ -332,6 +338,7 @@ CP-018 verification covered 109 SQLite tests, the 108-test MySQL 8.4.13 suite, a
 | CP-019 | Institutional folder explorer, department confirmation, and four-portal redesign | Implemented |
 | CP-020 | Shared portal forms, navigation, tables, and semester date feedback | Implemented |
 | CP-020.1 | V2 architecture, contracts, parity inventory, and synthetic restore | Verified |
-| CP-020.2–CP-020.9 | Express runtime, React portals, PDF parity, integration, and release | Pending |
+| CP-020.2 | Express API foundation, V1 account compatibility, transactional approvals and payments | Verified |
+| CP-020.3–CP-020.9 | React portals, PDF parity, integration, and release | Pending |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.
