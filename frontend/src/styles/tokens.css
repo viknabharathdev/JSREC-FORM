@@ -1,0 +1,43 @@
+:root {
+  color-scheme: light;
+  --indigo: #4F46E5; --violet: #8B5CF6; --cyan: #06B6D4; --navy: #0F172A; --off-white: #F8FAFC;
+  --white: #FFFFFF; --emerald: #10B981; --slate: #64748B; --soft-border: #E2E8F0;
+  --primary: var(--indigo); --secondary: var(--violet); --ink: var(--navy); --muted: var(--slate); --border: var(--soft-border); --surface: var(--white); --bg: var(--off-white);
+  --on-primary: var(--white);
+  --tint: color-mix(in srgb,var(--primary) 8%,var(--surface));
+  --font: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --text-xs:.75rem; --text-sm:.875rem; --text-base:1rem; --text-lg:1.25rem; --text-xl:1.5rem; --text-display:clamp(2.8rem,4.4vw,4.2rem);
+  --space-1:.25rem; --space-2:.5rem; --space-3:.75rem; --space-4:1rem; --space-5:1.25rem; --space-6:1.5rem; --space-8:2rem; --space-10:2.5rem; --space-12:3rem; --space-16:4rem;
+  --radius-sm:.55rem; --radius-md:.85rem; --radius:1.15rem; --radius-lg:1.65rem; --pill:999px;
+  --shadow:0 3px 12px color-mix(in srgb,var(--navy) 4%,transparent); --shadow-raised:0 12px 34px color-mix(in srgb,var(--navy) 9%,transparent);
+  --fast:150ms; --duration:240ms; --slow:450ms; --marquee-duration:42s;
+  --ease:cubic-bezier(.2,.75,.2,1); --content:1320px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:var(--navy); --surface:color-mix(in srgb,var(--navy) 94%,var(--white)); --ink:var(--off-white);
+  --muted:color-mix(in srgb,var(--slate) 42%,var(--soft-border)); --border:color-mix(in srgb,var(--slate) 33%,var(--navy));
+  --primary:color-mix(in srgb,var(--indigo) 53%,var(--white)); --secondary:color-mix(in srgb,var(--violet) 65%,var(--white));
+  --tint:color-mix(in srgb,var(--indigo) 20%,var(--surface));
+}
+
+/* JSREC application sizing and readable theme accents. */
+:root {
+  --muted:#52627a;
+  --bg:#f4f6fb;
+  --control-border:#adb9ce;
+  --gold:#ecbf68;
+  --warning:#8a5006;
+  --success:#08734e;
+  --danger:#a4263c;
+  --content:1450px;
+}
+:root[data-theme="dark"] {
+  --bg:#0e1626;
+  --surface:#152135;
+  --control-border:#566581;
+  --warning:#f2c270;
+  --success:#79d9b2;
+  --danger:#ff9aa8;
+}

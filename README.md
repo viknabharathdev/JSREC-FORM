@@ -33,6 +33,8 @@ With Node.js 24 and an isolated V1 restore at revision 0018, copy `.env.example`
 
 `npm test` runs the Node tests. For MySQL integration, supply the connection environment variables and set `JSREC_V2_TEST_SCHEMA` to a disposable `jsrec_v2_test_*` schema restored from the synthetic V1 fixture with an active semester. The test writes synthetic accounts, applications, payment history, and signed decisions to that schema. It reads private signatures through a temporary test directory.
 
+Run `npm run dev` for the React and API workspaces and open `http://127.0.0.1:5173/`. The Vite proxy forwards API requests to Express. `npm run build` creates the compiled frontend for `npm start`. The login image is a locally bundled illustration of a generic campus. Replace it with the institution's approved photograph when available.
+
 ## Local development
 
 Run these commands from the repository root with Python 3.12 or a supported Python 3.11 installation.
@@ -339,6 +341,7 @@ CP-018 verification covered 109 SQLite tests, the 108-test MySQL 8.4.13 suite, a
 | CP-020 | Shared portal forms, navigation, tables, and semester date feedback | Implemented |
 | CP-020.1 | V2 architecture, contracts, parity inventory, and synthetic restore | Verified |
 | CP-020.2 | Express API foundation, V1 account compatibility, transactional approvals and payments | Verified |
-| CP-020.3–CP-020.9 | React portals, PDF parity, integration, and release | Pending |
+| CP-020.3 | React Bento design system, four login pages, account activation, profiles and responsive navigation | Verified |
+| CP-020.4–CP-020.9 | Portal workflows, PDF parity, integration, and release | Pending |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

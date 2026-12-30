@@ -1,0 +1,54 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
+import { AppShell, CollegeHeader, portals, Waiting } from './components/shell.jsx';
+import { Boundary, Empty, Notice, Toasts } from './components/ui.jsx';
+import { Activation, Home, LoginRoute, Recovery, StaffSetup } from './pages/access.jsx';
+import { HomeWorkspace, MissingWorkspacePage, Notifications, Profile } from './pages/shared.jsx';
+import { SessionProvider, useSession } from './session.jsx';
+import './styles/base.css';
+import './styles/portal.css';
+
+function Guard({ role }) {
+  const session = useSession();
+  if (session.pending) return <Waiting />;
+  if (session.error) return <main className="content" id="main-content"><Notice error={session.error} /></main>;
+  if (!session.actor) return <Navigate to={`/login/${role}`} replace />;
+  if (session.actor.setupRequired) return <Navigate to="/staff/department" replace />;
+  if (session.actor.role !== role) return <Navigate to={'/' + session.actor.role} replace />;
+  return <AppShell />;
+}
+
+function LegacyLogin() {
+  const { role } = useParams();
+  return <Navigate to={`/login/${role}`} replace />;
+}
+
+function Layout() {
+  return <><CollegeHeader /><Outlet /></>;
+}
+
+function App() {
+  return <Routes>
+    <Route element={<Layout />}>
+      <Route index element={<Home />} />
+      <Route path="login/:role" element={<LoginRoute />} />
+      <Route path=":role/login" element={<LegacyLogin />} />
+      <Route path="activate" element={<Activation />} />
+      <Route path="recover" element={<Recovery />} />
+      <Route path="staff/department" element={<StaffSetup />} />
+      {Object.keys(portals).map(role => <Route key={role} path={role} element={<Guard role={role} />}>
+        <Route index element={<HomeWorkspace />} />
+        <Route path="profile" element={<Profile />} />
+        <Route path="notifications" element={<Notifications />} />
+        <Route path="*" element={<MissingWorkspacePage />} />
+      </Route>)}
+      <Route path="*" element={<main className="content" id="main-content"><Empty title="This page could not be found" /></main>} />
+    </Route>
+  </Routes>;
+}
+
+createRoot(document.getElementById('root')).render(<StrictMode><Boundary><MotionConfig reducedMotion="user">
+  <BrowserRouter><SessionProvider><Toasts><App /></Toasts></SessionProvider></BrowserRouter>
+</MotionConfig></Boundary></StrictMode>);
