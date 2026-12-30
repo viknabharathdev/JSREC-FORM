@@ -5,7 +5,7 @@ import { MotionConfig } from 'motion/react';
 import { AppShell, CollegeHeader, Waiting } from './components/shell.jsx';
 import { Boundary, Empty, Notice, Toasts } from './components/ui.jsx';
 import { Activation, Home, LoginRoute, Recovery, StaffSetup } from './pages/access.jsx';
-import { AdminAccounts, AdminAssignments, AdminAudit, AdminExplorer, AdminHome, AdminInvitations, AdminLayout, AdminSettings, AdminStaff, AdminStudent } from './pages/admin.jsx';
+import { AdminAccounts, AdminAssignments, AdminAudit, AdminExplorer, AdminHome, AdminInvitations, AdminLayout, AdminSemester, AdminSettings, AdminStaff, AdminStudent } from './pages/admin.jsx';
 import { MissingWorkspacePage, Notifications, Profile } from './pages/shared.jsx';
 import { StudentApplication, StudentApplications, StudentDashboard, StudentFine, StudentFines, StudentSemester, StudentSemesters } from './pages/student.jsx';
 import { PdfPermissions, ReviewIndex, SignatureSettings, StaffDashboard, StaffDirectory, StaffFolder, StaffFolders, StaffPayment, StaffPayments,
@@ -53,6 +53,7 @@ function App() {
           <Route path="settings" element={<AdminSettings />} />
           <Route path="audit" element={<AdminAudit />} />
           <Route path="students/:id" element={<AdminStudent />} />
+          <Route path="semesters/:id" element={<AdminSemester />} />
           <Route path="profile" element={<Profile />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="*" element={<MissingWorkspacePage />} />

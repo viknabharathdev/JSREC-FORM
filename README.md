@@ -50,6 +50,46 @@ With Node.js 24 and an isolated V1 restore at revision 0018, copy `.env.example`
 
 Run `npm run dev` for the React and API workspaces and open `http://127.0.0.1:5173/`. The Vite proxy forwards API requests to Express. `npm run build` creates the compiled frontend for `npm start`. The login image is a locally bundled illustration of a generic campus. Replace it with the institution's approved photograph when available.
 
+## Windows PowerShell with V2
+
+Install Node.js 24 LTS. Use your existing MySQL 8.4 database at V1 revision `0018` or an authorized isolated restore. Back up the database and private signature directory before migration and stop the V1 writer. In the repository root, configure a private `.env` with the MySQL connection, a stable random `SECRET_KEY` of at least 32 characters, and the existing private `JSREC_SIGNATURE_DIRECTORY` for migration.
+
+```powershell
+git fetch origin
+git switch development/jsrec-form-v2
+git pull --ff-only
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+npm.cmd ci
+npm.cmd run db:migrate
+npm.cmd run signatures:import
+npm.cmd run dev
+```
+
+Open `http://127.0.0.1:5173/`. V2 uses the existing institutional accounts. For a new administrator, run these commands from the authorized operator terminal. Password entry is interactive and hidden.
+
+```powershell
+npm.cmd run accounts -- create-admin ADMIN_ID "Institution administrator"
+npm.cmd run accounts -- set-active ADMIN_ID active
+```
+
+Supply scoped permissions after the display name when needed. Existing administrators can provision staff, grant roles, activate accounts, issue student invitations, and create CSE class folders from the website. Testing uses an isolated database restored from synthetic V1 fixtures.
+
+For the combined runtime, stop the development services and run:
+
+```powershell
+npm.cmd run build
+npm.cmd start
+```
+
+Open `http://127.0.0.1:5000/` for local review. For institutional service, set `JSREC_ENV=production` and `JSREC_PUBLIC_ORIGIN` to the authorized HTTPS origin. Keep Express on loopback behind the institution's TLS proxy. The proxy must discard untrusted forwarding headers. Set `MYSQL_SSL_CA` for remote MySQL. Keep the existing application database user separate from the migration and recovery operator.
+
+### V2 backup and rollback
+
+Include triggers and binary data when backing up with MySQL 8.4. Use `mysqldump --single-transaction --triggers --hex-blob --no-tablespaces --set-gtid-purged=OFF --skip-add-drop-table` with the authorized backup identity and restore to an isolated database. Verify the two schema revisions and match each stored BLOB's SHA-256 to its version record. V2 revision 1 is forward-only. To test V1 rollback against the restored data, run `npm.cmd run signatures:export` to an operator-controlled private directory and verify the result using the V1 reference. Stop V2 before starting a V1 writer and obtain institutional approval before changing the live system.
+
+The following Python and Flask sections document the V1 reference and rollback branch.
+
 ## Local development
 
 Run these commands from the repository root with Python 3.12 or a supported Python 3.11 installation.
@@ -362,6 +402,6 @@ CP-018 verification covered 109 SQLite tests, the 108-test MySQL 8.4.13 suite, a
 | CP-020.6 | Faculty and HOD workspaces, exact-register mentorship, sequential reviews, advisor fines, and signature settings | Focused checks passed |
 | CP-020.7 | Original PDF template, English/Tamil shaping, advisor download permissions, and signed record exports | Focused checks passed |
 | CP-020.8 | Restored-MySQL integration, authorization, browser and PDF verification, and performance | Verified |
-| CP-020.9 | Operator setup and release preparation | Pending |
+| CP-020.9 | Operator provisioning, clean install, same-origin startup, and Windows instructions | Verified on Linux |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

@@ -5,6 +5,7 @@ import { api, apiPath, calendarDate, eventDate, useResource } from '../api.js';
 import { useSession } from '../session.jsx';
 import { BentoCard, BentoGrid, Breadcrumbs, DataTable, Dialog, Empty, Field, FolderCard, Metric, Notice,
   PageHeader, Pager, SearchForm, Skeleton, Status, usePager, useToast } from '../components/ui.jsx';
+import { RecordPanel } from './student.jsx';
 import { Welcome } from './shared.jsx';
 
 const AdminContext = createContext(null);
@@ -485,7 +486,13 @@ export function AdminStudent() {
       columns={[{key:'class_name',label:'Class'},{key:'code',label:'Department'},{key:'year_name',label:'Academic year'},
         {key:'starts_on',label:'Start',render:row=>calendarDate(row.starts_on)},{key:'ends_on',label:'End',render:row=>calendarDate(row.ends_on)}]}/></BentoCard>
     <BentoCard className="panel"><h2>Semester records</h2><DataTable title="Semester records" rows={result.data.terms}
-      columns={[{key:'name',label:'Semester'},{key:'starts_on',label:'From',render:row=>calendarDate(row.starts_on)},
+      columns={[{key:'name',label:'Semester',render:row=><Link to={'/admin/semesters/'+row.id}>{row.name}</Link>},{key:'starts_on',label:'From',render:row=>calendarDate(row.starts_on)},
         {key:'download_enabled',label:'Student downloads',render:row=><Status value={row.download_enabled?'enabled':'disabled'}/>} ]}/></BentoCard>
   </>;
+}
+
+export function AdminSemester() {
+  const { id } = useParams();
+  const result = useResource('/admin/semesters/' + id);
+  return result.pending ? <Skeleton /> : result.error ? <Notice error={result.error} /> : <RecordPanel record={result.data} />;
 }

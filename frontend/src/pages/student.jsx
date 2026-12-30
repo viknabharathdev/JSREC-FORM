@@ -220,7 +220,7 @@ export function RecordPanel({ record, signature, student=false, preview, downloa
         ...Object.entries(stageLabels).map(([stage,label])=>({ key:stage,label,render:entry=>{
           const decision=entry.decisions.find(row=>row.stage===stage);
           return decision?.decision==='approve'?<div className="record-signature">
-            {decision.signature_version_id&&signature?<img src={signature(entry,stage)} className="signature-image" alt={label+' signature'}/>:<small>Historical unsigned approval</small>}
+            {decision.signature_version_id&&signature?<img src={signature(entry,stage)} className="signature-image" alt={label+' signature'}/>:!decision.signature_version_id&&<small>Historical unsigned approval</small>}
             <small>{eventDate(decision.decided_at)}</small></div>:decision?.decision==='reject'?<Status value="rejected"/>:'—';
         }})),
       ]}/></BentoCard>)}

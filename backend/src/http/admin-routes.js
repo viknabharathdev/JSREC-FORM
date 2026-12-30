@@ -11,6 +11,7 @@ import { accountStatus, facultyPermissions, invitationState, issueInvitation, is
 import { applyAssignment, assignmentSnapshot, reroute, rerouteSnapshot } from '../domain/assignments.js';
 import { auditAdmin } from '../domain/events.js';
 import { like, settings, timestampFields } from '../domain/queries.js';
+import { semester, sheetEntries } from '../domain/records.js';
 import { today } from '../domain/time.js';
 import { conflict, date, id, invalid, notFound, pageQuery, paginated, respond } from './contracts.js';
 
@@ -245,6 +246,10 @@ export function adminRoutes(pool, config, security) {
     const terms = await rows(pool, `SELECT s.id,t.name,t.starts_on,t.ends_on,s.download_enabled FROM semester_sheet s
       JOIN semester t ON t.id=s.semester_id WHERE s.student_id=? ORDER BY t.starts_on DESC`, [student]);
     respond(res, { profile, classes, terms });
+  });
+  router.get('/semesters/:id', scope('academic'), async (req, res) => {
+    const record = await semester(pool, id.parse(req.params.id));
+    respond(res, { ...record, applications: await sheetEntries(pool, record.id) });
   });
   router.post('/assignments/:operation/preview', scope('academic', true), async (req, res) => {
     const kind = operation.parse(req.params.operation);

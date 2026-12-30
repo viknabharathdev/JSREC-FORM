@@ -63,10 +63,16 @@ export async function applicationDetails(db, application) {
     WHERE d.application_id=? ORDER BY d.id`, [application.id]);
   const fines = await rows(db, `SELECT id,stage,amount,reason,status,assigned_at FROM fine
     WHERE application_id=? ORDER BY id`, [application.id]);
+  const evidence = fines.length ? await rows(db, `SELECT p.id,p.fine_id,p.method,p.reference,p.payment_date,p.remarks,
+      p.recorded_at,v.decision,v.reason,v.decided_at,staff.name AS reviewer
+      FROM payment_declaration p JOIN fine f ON f.id=p.fine_id LEFT JOIN payment_verification v ON v.declaration_id=p.id
+      LEFT JOIN faculty staff ON staff.id=v.reviewer_id WHERE f.application_id=? ORDER BY p.id DESC`, [application.id]) : [];
+  const byFine = Map.groupBy(evidence, row => row.fine_id);
   return {
     ...applicationSummary(application),
     decisions: decisions.map(row => timestampFields(row, ['decided_at'])),
-    fines: fines.map(row => timestampFields(row, ['assigned_at'])),
+    fines: fines.map(row => ({ ...timestampFields(row, ['assigned_at']),
+      payments: (byFine.get(row.id) ?? []).map(item => timestampFields(item, ['recorded_at', 'decided_at'])) })),
   };
 }
 

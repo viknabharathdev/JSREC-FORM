@@ -9,7 +9,8 @@
     "test": "node --test",
     "db:migrate": "node --env-file-if-exists=../.env src/db/maintenance.js migrate",
     "signatures:import": "node --env-file-if-exists=../.env src/db/maintenance.js import-signatures",
-    "signatures:export": "node --env-file-if-exists=../.env src/db/maintenance.js export-signatures"
+    "signatures:export": "node --env-file-if-exists=../.env src/db/maintenance.js export-signatures",
+    "accounts": "node --env-file-if-exists=../.env src/auth/operator.js"
   },
   "dependencies": {
     "cookie": "^1.0.2",

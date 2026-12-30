@@ -31,9 +31,9 @@ export async function provision(db, actor, input, hashed) {
   return { id: result.insertId, identifier: code, active: false };
 }
 
-export async function accountStatus(db, actor, id, active) {
+export async function accountStatus(db, actor, id, active, { operator = false } = {}) {
   const account = await accountById(db, id, true);
-  if (!account || account.role === 'admin') throw notFound();
+  if (!account || (account.role === 'admin' && !operator)) throw notFound();
   if (Boolean(account.active) === active) return { id, active };
   await rows(db, 'UPDATE account SET active=? WHERE id=?', [active, id]);
   const event = active ? 'account_activated' : 'account_deactivated';
@@ -42,7 +42,7 @@ export async function accountStatus(db, actor, id, active) {
     await rows(db, 'DELETE FROM account_recovery WHERE account_id=?', [id]);
   }
   await audit(db, event, account.role, id);
-  await auditAdmin(db, event, `account:${id}`, actor.id);
+  await auditAdmin(db, event, `account:${id}`, actor?.id ?? null);
   await notify(db, id, event);
   return { id, active };
 }

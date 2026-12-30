@@ -312,7 +312,10 @@ export function StaffReview() {
     <BentoCard className="panel"><h2>Fines and verification</h2>{entry.fines.length?<ul className="record-list">{entry.fines.map(item=>
       <li key={item.id}><div><strong>{money(item.amount)} · {stageLabels[item.stage]}</strong><p>{item.reason}</p></div><Status value={item.status}/>
         {actor.role==='faculty'&&actor.id&&stage==='advisor'&&<Link className="btn" to={`/faculty/payments/${item.stage}/${item.id}`}>Payment history</Link>}</li>)
-    }</ul>:<Empty title="No fines assigned"/>}</BentoCard>
+    }</ul>:<Empty title="No fines assigned"/>}
+      {stage==='hod'&&entry.fines.filter(fine=>fine.payments?.length).map(fine=>
+        <div className="mt-4" key={fine.id}><h3>{stageLabels[fine.stage]} fine payment history</h3><PaymentHistory fine={fine}/></div>)}
+    </BentoCard>
     <Dialog title={modal==='approve'?'Confirm approval':modal==='fine'?'Assign advisor fine':'Reject application'} open={Boolean(modal)} onClose={close}>
       {modal&&<form className="stack-form" onSubmit={submit}><Notice error={action.error}/>
         {modal==='approve'&&<><img className="signature-image" src={apiPath('/signatures/'+entry.signatureVersionId)} alt="Current electronic signature"/>
