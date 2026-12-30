@@ -7,6 +7,7 @@ import { Boundary, Empty, Notice, Toasts } from './components/ui.jsx';
 import { Activation, Home, LoginRoute, Recovery, StaffSetup } from './pages/access.jsx';
 import { AdminAccounts, AdminAssignments, AdminAudit, AdminExplorer, AdminHome, AdminInvitations, AdminLayout, AdminSettings, AdminStaff, AdminStudent } from './pages/admin.jsx';
 import { HomeWorkspace, MissingWorkspacePage, Notifications, Profile } from './pages/shared.jsx';
+import { StudentApplication, StudentApplications, StudentDashboard, StudentFine, StudentFines, StudentSemester, StudentSemesters } from './pages/student.jsx';
 import { SessionProvider, useSession } from './session.jsx';
 import './styles/base.css';
 import './styles/portal.css';
@@ -55,7 +56,19 @@ function App() {
           <Route path="*" element={<MissingWorkspacePage />} />
         </Route>
       </Route>
-      {Object.keys(portals).filter(role=>role!=='admin').map(role => <Route key={role} path={role} element={<Guard role={role} />}>
+      <Route path="student" element={<Guard role="student" />}>
+        <Route index element={<StudentDashboard />} />
+        <Route path="applications" element={<StudentApplications />} />
+        <Route path="applications/:id" element={<StudentApplication />} />
+        <Route path="payments" element={<StudentFines />} />
+        <Route path="payments/:id" element={<StudentFine />} />
+        <Route path="semesters" element={<StudentSemesters />} />
+        <Route path="semesters/:id" element={<StudentSemester />} />
+        <Route path="profile" element={<Profile />} />
+        <Route path="notifications" element={<Notifications />} />
+        <Route path="*" element={<MissingWorkspacePage />} />
+      </Route>
+      {Object.keys(portals).filter(role=>['faculty','hod'].includes(role)).map(role => <Route key={role} path={role} element={<Guard role={role} />}>
         <Route index element={<HomeWorkspace />} />
         <Route path="profile" element={<Profile />} />
         <Route path="notifications" element={<Notifications />} />

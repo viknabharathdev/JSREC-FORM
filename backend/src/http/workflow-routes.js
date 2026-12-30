@@ -6,6 +6,8 @@ import { one, rows, transaction } from '../db/mysql.js';
 import { applicationDetails, applicationSelect, applicationSummary, currentStudent, like, ownedApplication,
   reviewStage, scopedReview, semesterLimits, settings, stages, timestampFields } from '../domain/queries.js';
 import { assignFine, decide, ownedFine, paymentHistory, recordPayment, reviewBlock, submitApplication, verifyPayment } from '../domain/workflow.js';
+import { recordedVersion, semester, semesterList, sheetEntries } from '../domain/records.js';
+import { readStoredSignature } from '../domain/signatures.js';
 import { date, id, notFound, pageQuery, paginated, respond } from './contracts.js';
 
 const kind = z.enum(['leave', 'od']);
@@ -58,6 +60,22 @@ export function studentRoutes(pool, config) {
   router.post('/applications', async (req, res) => {
     const input = z.object({ kind, date, description: z.string().trim().min(1).max(500) }).strict().parse(req.body);
     respond(res, await submitApplication(pool, config, req.actor, input), 201);
+  });
+  router.get('/semesters', async (req,res) => {
+    const { page } = pageQuery.parse(req.query);
+    paginated(res,await semesterList(pool,req.actor.studentId,(page-1)*30),page);
+  });
+  router.get('/semesters/:id', async (req,res) => {
+    const record=await semester(pool,id.parse(req.params.id));
+    if (record.student_id!==req.actor.studentId) throw notFound();
+    respond(res,{ ...record,applications:await sheetEntries(pool,record.id) });
+  });
+  router.get('/applications/:id/signatures/:stage', async (req,res) => {
+    const applicationId=id.parse(req.params.id);
+    await ownedApplication(pool,req.actor.studentId,applicationId);
+    const version=await recordedVersion(pool,applicationId,stage.parse(req.params.stage));
+    try { res.type('image/png').set('Cache-Control','private, no-store').send(await readStoredSignature(pool,version)); }
+    catch { throw notFound(); }
   });
   router.get('/fines', async (req, res) => {
     const { page } = pageQuery.parse(req.query);

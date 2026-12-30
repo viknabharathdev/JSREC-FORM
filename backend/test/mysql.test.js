@@ -163,6 +163,12 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.deepEqual(attempts.map(result => result.status).sort(), [201, 409]);
     const application = attempts.find(result => result.status === 201).data.id;
     assert.equal((await foreignStudent.request('/student/applications/' + application)).status, 404);
+    const currentSheet=(await studentSession.request('/student/semesters')).data.find(item=>item.semester_id===calendar.semester);
+    assert.ok(currentSheet);
+    assert.equal((await foreignStudent.request('/student/semesters/'+currentSheet.id)).status,404);
+    const record=await studentSession.request('/student/semesters/'+currentSheet.id);
+    assert.equal(record.status,200,JSON.stringify(record.error));
+    assert.equal(record.data.applications[0].description,input.description);
     assert.equal((await wrongHod.request('/reviews/hod/' + application)).status, 404);
     assert.equal((await hodSession.request(`/reviews/hod/${application}/decision`,
       { decision: 'approve', signatureVersionId: head.signature })).status, 409);
