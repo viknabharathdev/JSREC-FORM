@@ -90,6 +90,38 @@ Open `http://127.0.0.1:5000/` for local review. For institutional service, set `
 
 Include triggers and binary data when backing up with MySQL 8.4. Use `mysqldump --single-transaction --triggers --hex-blob --no-tablespaces --set-gtid-purged=OFF --skip-add-drop-table` with the authorized backup identity and restore to an isolated database. Verify the two schema revisions and match each stored BLOB's SHA-256 to its version record. V2 revision 1 is forward-only. To test V1 rollback against the restored data, run `npm.cmd run signatures:export` to an operator-controlled private directory and verify the result using the V1 reference. Stop V2 before starting a V1 writer and obtain institutional approval before changing the live system.
 
+### CP-023 TiDB Cloud
+
+Use TiDB 8.5 or later and a dedicated, empty database. In the TiDB Cloud console, obtain the SQL endpoint hostname, port, and complete login name. Configure these private environment values. The TiDB driver always verifies the TLS certificate and hostname. Node uses its built-in trust roots unless `MYSQL_SSL_CA` points to the cluster's PEM CA.
+
+```dotenv
+JSREC_DB_ENGINE=tidb
+MYSQL_HOST=<SQL endpoint hostname>
+MYSQL_PORT=<SQL endpoint port, normally 4000>
+MYSQL_DATABASE=<dedicated JSREC database>
+MYSQL_USER=<SQL login name>
+MYSQL_PASSWORD=<SQL password>
+JSREC_STUDENT_SESSION_MINUTES=14400
+```
+
+Keep `SECRET_KEY` in the same private environment or secret store. Have the cluster operator enable `tidb_enable_check_constraint` and confirm foreign key enforcement before creating tables. TiDB 8.5 disables CHECK constraints by default. Migration checks for these capabilities and stops if the cluster tier or privileges prevent their use. Use an operator identity for schema creation and grants, and a dedicated TLS-only account for the running application. [TiDB constraint documentation](https://docs.pingcap.com/tidb/stable/constraints/)
+
+Restore an authorized MySQL 8.4 backup with V2 revision 1 to an isolated source. Complete any V1 signature-file imports on that restore first. Set `JSREC_SOURCE_MYSQL_HOST`, `JSREC_SOURCE_MYSQL_PORT`, `JSREC_SOURCE_MYSQL_DATABASE`, `JSREC_SOURCE_MYSQL_USER`, and `JSREC_SOURCE_MYSQL_PASSWORD` for the read-only source connection. A remote source also requires `JSREC_SOURCE_MYSQL_SSL_CA`. Provide the pre-created runtime account's SQL grantee name in `JSREC_TIDB_RUNTIME_USER` and set `JSREC_TIDB_RUNTIME_HOST` if the grantee uses a host other than `%`.
+
+```powershell
+npm.cmd run db:tidb -- copy
+npm.cmd run db:tidb -- verify
+npm.cmd run db:tidb -- grant
+```
+
+The copy transfers tables in foreign-key order, compares their structure and row digests, verifies signature images, and advances the destination to V2 revision 2. Run verification before opening the destination to application traffic. If copying fails, retain the source and repeat using a new empty destination. For a fresh installation without records, use `npm.cmd run db:tidb -- init` followed by the grant command. Switch `MYSQL_USER` and `MYSQL_PASSWORD` to the runtime identity and run `npm.cmd run db:tidb -- check` before `npm.cmd start`. At an authorized cutover, freeze MySQL writes before taking the final snapshot and retain the original database and V1 rollback files. Apply later revision checks with `npm.cmd run db:migrate` as the operator.
+
+The TiDB schema recreates all 45 baseline tables, 119 indexes, 63 foreign keys and 27 checks. The 21 MySQL triggers cover append-only histories, version changes and signatures on new approvals. On TiDB, exact table grants avoid database-name wildcard matching and allow changing only the activation column on a signature version. A new CHECK requires signed approvals and permits imported unsigned approvals through an operator-only column. Academic-year creation serializes on a locked revision row. The application uses pessimistic transactions, validated integer pagination offsets, portable semester queries in place of `LATERAL`, and TiDB's monotonic auto-increment mode. MySQL retains its V1 tables, triggers and revision 1.
+
+Historical signature images are copied byte-for-byte. The importer requests a 10 MiB TiDB entry limit only when a record exceeds 5 MiB. Confirm large-entry support with the cluster operator if the source contains such records. For the TiDB regression suite use the isolated schema and operator variables documented above, set `JSREC_V2_TEST_SCHEMA` to its `jsrec_v2_test_*` name, and provide `JSREC_V2_TEST_RUNTIME_USER` and `JSREC_V2_TEST_RUNTIME_PASSWORD` for API execution under the restricted identity.
+
+The local checkpoint passed seven Node tests on MySQL 8.4.13 and seven on TiDB 8.5.6 backed by TiKV. Two TiDB SQL nodes accepted concurrent requests for the same student and preserved both six-entry limits and single-winner approval. The restored 741 rows matched the MySQL source, including nine signature BLOBs and one legacy unsigned approval. Chromium verified all four portals using the restricted TiDB identity. TiDB Cloud acceptance requires its actual endpoint and credentials.
+
 The following Python and Flask sections document the V1 reference and rollback branch.
 
 ## Local development
@@ -405,5 +437,6 @@ CP-018 verification covered 109 SQLite tests, the 108-test MySQL 8.4.13 suite, a
 | CP-020.7 | Original PDF template, English/Tamil shaping, advisor download permissions, and signed record exports | Focused checks passed |
 | CP-020.8 | Restored-MySQL integration, authorization, browser and PDF verification, and performance | Verified |
 | CP-020.9 | Operator provisioning, clean install, same-origin startup, and Windows instructions | Verified on Linux |
+| CP-023 | TiDB schema, secure connection, and MySQL restore tooling | Local verification, Cloud acceptance pending |
 
 The PDF renderer uses the supplied college semester template. See [AGENTS.md](AGENTS.md) for permanent requirements and development rules.

@@ -16,6 +16,7 @@
     "start": "npm run start --workspace backend",
     "test": "npm test --workspace backend",
     "db:migrate": "npm run db:migrate --workspace backend",
+    "db:tidb": "npm run db:tidb --workspace backend --",
     "signatures:import": "npm run signatures:import --workspace backend",
     "signatures:export": "npm run signatures:export --workspace backend",
     "accounts": "npm run accounts --workspace backend --"

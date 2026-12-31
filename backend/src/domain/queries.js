@@ -60,7 +60,7 @@ export const applicationSummary = row => timestampFields(row, ['submitted_at']);
 export async function applicationDetails(db, application) {
   const decisions = await rows(db, `SELECT d.stage,d.decision,d.remarks,d.decided_at,
     f.name AS reviewer,d.signature_version_id FROM approval_decision d JOIN faculty f ON f.id=d.reviewer_id
-    WHERE d.application_id=? ORDER BY d.id`, [application.id]);
+    WHERE d.application_id=? ORDER BY FIELD(d.stage,'mentor','advisor','hod')`, [application.id]);
   const fines = await rows(db, `SELECT id,stage,amount,reason,status,assigned_at FROM fine
     WHERE application_id=? ORDER BY id`, [application.id]);
   const evidence = fines.length ? await rows(db, `SELECT p.id,p.fine_id,p.method,p.reference,p.payment_date,p.remarks,

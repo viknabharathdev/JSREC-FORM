@@ -6,7 +6,7 @@ import { adminScope, authenticated } from '../auth/http.js';
 import { password } from '../auth/routes.js';
 import { one, rows } from '../db/mysql.js';
 import { academicWrite, calendarPeriod, catalog, createClass, departments, enroll, explore, getCatalog,
-  initialize, reconcileDepartment, resolveTrail, setArchive, setupCse, withCalendarLock } from '../domain/academic.js';
+  initialize, reconcileDepartment, resolveTrail, setArchive, setupCse } from '../domain/academic.js';
 import { accountStatus, facultyPermissions, invitationState, issueInvitation, issueRecovery, provision, revokeInvitation } from '../domain/admin-accounts.js';
 import { applyAssignment, assignmentSnapshot, reroute, rerouteSnapshot } from '../domain/assignments.js';
 import { auditAdmin } from '../domain/events.js';
@@ -142,9 +142,7 @@ export function adminRoutes(pool, config, security) {
       await auditAdmin(db, 'academic_created', `${kind}:${identifier}`, req.actor.id);
       return { id: identifier };
     };
-    const data = kind === 'year' ? await withCalendarLock(pool,
-      connection => academicWrite(pool, req.actor, 'academic', perform, connection)) : await write(req, 'academic', perform);
-    respond(res, data, 201);
+    respond(res, await write(req, 'academic', perform), 201);
   });
   router.patch('/catalog/:kind/:id', scope('academic', true), async (req, res) => {
     const kind = z.enum(Object.keys(catalog)).parse(req.params.kind);

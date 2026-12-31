@@ -5,7 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { security as apiSecurity } from './auth/http.js';
 import { accountRoutes, authRoutes } from './auth/routes.js';
-import { schemaReady } from './db/mysql.js';
+import { revisionFor, schemaReady } from './db/mysql.js';
 import { adminRoutes } from './http/admin-routes.js';
 import { ApiError, errors, notFound, respond } from './http/contracts.js';
 import { pdfPermissionRoutes, pdfRoutes } from './http/pdf-routes.js';
@@ -42,8 +42,8 @@ export function createApp(config, pool, logger = record => console.log(JSON.stri
     try { ready = await schemaReady(pool); } catch { ready = false; }
     res.set('Cache-Control', 'no-store');
     if (!ready) throw new ApiError(503, 'database_unavailable',
-      'MySQL 8.4 is unavailable or its schema is out of date. Check connection settings, the V2 migration, and signature import.');
-    respond(res, { status: 'ready', schema: '0018', v2Revision: 1 });
+      'The configured database is unavailable or its schema is out of date. Check connection settings, migrations and signature import.');
+    respond(res, { status: 'ready', schema: '0018', v2Revision: revisionFor(pool) });
   });
   const security = apiSecurity(config, pool);
   api.use(security.context, security.csrf);

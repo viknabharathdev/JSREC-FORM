@@ -181,12 +181,13 @@ export async function verifyPayment(pool, actor, stage, fineId, input) {
   return transaction(pool, async db => {
     await lockedAccount(db, actor);
     const fine = await ownedFine(db, actor, fineId, stage, true);
-    const latest = (await paymentHistory(db, fineId))[0];
-    if (fine.status !== 'pending_verification' || !latest || latest.id !== input.declarationId || latest.decision) {
+    const pending = await rows(db, `SELECT p.id FROM payment_declaration p
+      LEFT JOIN payment_verification v ON v.declaration_id=p.id WHERE p.fine_id=? AND v.declaration_id IS NULL LIMIT 2`, [fineId]);
+    if (fine.status !== 'pending_verification' || pending.length !== 1 || pending[0].id !== input.declarationId) {
       throw conflict('This payment declaration is no longer awaiting verification.');
     }
     await rows(db, `INSERT INTO payment_verification (declaration_id,reviewer_id,decision,reason,decided_at)
-      VALUES (?,?,?,?,UTC_TIMESTAMP())`, [latest.id, actor.facultyId, input.decision, input.reason || null]);
+      VALUES (?,?,?,?,UTC_TIMESTAMP())`, [input.declarationId, actor.facultyId, input.decision, input.reason || null]);
     const status = input.decision === 'verified' ? 'verified' : 'outstanding';
     await rows(db, 'UPDATE fine SET status=? WHERE id=?', [status, fineId]);
     await notifyStudent(db, fine.student_id, `payment_${input.decision}`, fine.application_id, stage);

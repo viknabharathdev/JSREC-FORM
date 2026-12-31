@@ -134,40 +134,20 @@ export async function reconcileDepartment(db, actor, id, code) {
   return { id, code };
 }
 
-export async function withCalendarLock(pool, operation) {
-  const connection = await pool.getConnection();
-  try {
-    const name = (await one(connection, "SELECT CONCAT('jsrec-year:',MD5(DATABASE())) AS name")).name;
-    const { acquired } = await one(connection, 'SELECT GET_LOCK(?,5) AS acquired', [name]);
-    if (!acquired) throw conflict('The academic calendar is busy. Try again shortly.');
-    try { return await operation(connection); }
-    finally {
-      try { await one(connection, 'SELECT RELEASE_LOCK(?)', [name]); } catch { connection.destroy(); }
-    }
-  } finally { connection.release(); }
-}
-
-export async function academicWrite(pool, actor, scope, operation, connection = null) {
-  if (!connection) return transaction(pool, async db => {
+export async function academicWrite(pool, actor, scope, operation) {
+  return transaction(pool, async db => {
     await lockedAccount(db, actor, scope);
     return operation(db);
   });
-  await connection.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-  await connection.beginTransaction();
-  try {
-    await lockedAccount(connection, actor, scope);
-    const result = await operation(connection);
-    await connection.commit();
-    return result;
-  } catch (error) {
-    try { await connection.rollback(); } catch { connection.destroy(); }
-    throw error;
-  }
 }
 
 export async function calendarPeriod(db, kind, input) {
   const table = catalog[kind][0];
   if (input.startsOn >= input.endsOn) throw invalid('Review the period dates.', { endsOn: 'The exclusive end must be after the start.' });
+  if (kind === 'year') {
+    const lock = await one(db, 'SELECT version FROM jsrec_v2_revision WHERE version=1 FOR UPDATE');
+    if (!lock) throw conflict('The academic calendar is unavailable until the database migration is complete.');
+  }
   const year = kind === 'semester' ? await getCatalog(db, 'year', input.academicYearId, true) : null;
   if (year) {
     if (await archived(db, 'year', year)) throw conflict('Restore the academic year before adding a semester.');

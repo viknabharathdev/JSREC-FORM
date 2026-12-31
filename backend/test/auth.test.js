@@ -2,7 +2,21 @@ import assert from 'node:assert/strict';
 import { pbkdf2Sync, randomBytes, scryptSync } from 'node:crypto';
 import test from 'node:test';
 import { hashPassword, sign, unsign, verifyPassword } from '../src/auth/crypto.js';
+import { loadConfig } from '../src/config.js';
 import { requestDigest } from '../src/domain/workflow.js';
+
+test('TiDB requires verified TLS and student sessions default to ten days', () => {
+  const env = { JSREC_DB_ENGINE: 'tidb', MYSQL_HOST: 'cluster.example.test', MYSQL_USER: 'qa',
+    MYSQL_DATABASE: 'qa', MYSQL_PASSWORD: '', SECRET_KEY: randomBytes(32).toString('hex') };
+  const config = loadConfig(env);
+  assert.equal(config.studentSessionMinutes, 14400);
+  assert.equal(config.sessionMinutes, 480);
+  assert.equal(config.database.port, 4000);
+  assert.equal(config.database.ssl.rejectUnauthorized, true);
+  assert.equal(config.database.ssl.verifyIdentity, true);
+  assert.throws(() => loadConfig({ ...env, MYSQL_HOST: '127.0.0.1' }), /hostname/);
+  assert.throws(() => loadConfig({ ...env, JSREC_STUDENT_SESSION_MINUTES: '14401' }), /JSREC_STUDENT_SESSION_MINUTES/);
+});
 
 test('checks Werkzeug scrypt and PBKDF2 and upgrades the older hash on successful verification', async () => {
   const password = randomBytes(24).toString('hex') + 'தமிழ்';

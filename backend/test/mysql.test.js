@@ -4,7 +4,8 @@ import test from 'node:test';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
-import { database, one, rows, schemaReady } from '../src/db/mysql.js';
+import { database, one, revisionFor, rows, schemaReady } from '../src/db/mysql.js';
+import { verifyTidbRuntime } from '../src/db/tidb-grants.js';
 import { today } from '../src/domain/time.js';
 
 const schema = process.env.JSREC_V2_TEST_SCHEMA;
@@ -12,8 +13,8 @@ if (schema && !/^jsrec_v2_test_[a-z0-9_]+$/.test(schema)) {
   throw new Error('Use a disposable restore named jsrec_v2_test_* for V2 MySQL tests.');
 }
 
-test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds and all three signatures',
-  { skip: !schema, timeout: 60_000 }, async t => {
+test('restored MySQL or TiDB enforces sessions, concurrent submission, fine holds and all three signatures',
+  { skip: !schema, timeout: 120_000 }, async t => {
     const config = loadConfig({
       ...process.env, SECRET_KEY: randomBytes(48).toString('hex'), JSREC_ENV: 'testing',
       MYSQL_DATABASE: schema,
@@ -21,6 +22,15 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     const pool = database(config.database);
     t.after(() => pool.end());
     assert.equal(await schemaReady(pool), true);
+    const tidb = config.database.engine === 'tidb';
+    const runtimeUser = process.env.JSREC_V2_TEST_RUNTIME_USER;
+    const runtimePassword = process.env.JSREC_V2_TEST_RUNTIME_PASSWORD;
+    if (tidb) assert.ok(runtimeUser && runtimePassword !== undefined, 'Provide the restricted TiDB test runtime identity.');
+    const runtime = tidb ? database({ ...config.database, user: runtimeUser, password: runtimePassword }) : pool;
+    if (tidb) {
+      t.after(() => runtime.end());
+      await verifyTidbRuntime(runtime);
+    }
     const suffix = randomBytes(5).toString('hex').toUpperCase();
     const password = randomBytes(20).toString('hex');
     const salt = 'SyntheticLegacySalt';
@@ -88,7 +98,7 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       await rows(pool,'INSERT INTO signature_version_image (version_id,content) VALUES (?,?)',[reviewer.signature,bytes]);
     }
 
-    const server = createApp(config, pool, () => {}).listen(0, '127.0.0.1');
+    const server = createApp(config, runtime, () => {}).listen(0, '127.0.0.1');
     await new Promise((resolve, reject) => server.once('listening', resolve).once('error', reject));
     t.after(() => new Promise(resolve => server.close(resolve)));
     const base = `http://127.0.0.1:${server.address().port}/api/v1`;
@@ -125,7 +135,7 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     }
 
     const guest = browser();
-    assert.equal((await guest.request('/ready')).data.v2Revision, 1);
+    assert.equal((await guest.request('/ready')).data.v2Revision, revisionFor(pool));
     for (const path of ['/auth/session', '/account', '/admin/explorer', '/faculty/classes', '/hod/students',
       '/student/dashboard', '/reviews/mentor', '/payments/advisor', '/signatures', '/notifications',
       '/records/1', '/semesters/1/download']) {
@@ -189,6 +199,9 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       { 'X-CSRF-Token': 'incorrect' })).status, 403);
     assert.equal((await studentSession.request('/auth/login/faculty', { identifier: author.code, password })).status, 401);
     await studentSession.login(author);
+    const session = await one(pool, `SELECT TIMESTAMPDIFF(MINUTE,created_at,expires_at) AS minutes
+      FROM account_session WHERE account_id=? AND revoked_at IS NULL`, [author.account]);
+    assert.equal(Number(session.minutes), config.studentSessionMinutes);
     assert.equal((await studentSession.request('/admin/explorer')).status,403);
     assert.equal((await studentSession.request('/hod/students')).status,403);
     assert.equal((await studentSession.request('/account/contact',{phone:'123'},{},'PATCH')).status,422);
@@ -271,6 +284,14 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       studentSession.request('/student/applications', input)]);
     assert.deepEqual(attempts.map(result => result.status).sort(), [201, 409]);
     const application = attempts.find(result => result.status === 201).data.id;
+    if (tidb) {
+      const insertUnsigned = `INSERT INTO approval_decision
+        (application_id,stage,reviewer_id,decision,previous_status,resulting_status,decided_at)
+        VALUES (?,'mentor',?,'approve','pending_mentor','pending_advisor',UTC_TIMESTAMP())`;
+      await assert.rejects(rows(runtime, insertUnsigned, [application, adviser.faculty]), {code:'ER_CHECK_CONSTRAINT_VIOLATED'});
+      await assert.rejects(rows(runtime, insertUnsigned.replace('decided_at)', 'decided_at,legacy_unsigned)')
+        .replace('UTC_TIMESTAMP())', 'UTC_TIMESTAMP(),1)'), [application, adviser.faculty]), {code:'ER_COLUMNACCESS_DENIED_ERROR'});
+    }
     assert.equal((await foreignStudent.request('/student/applications/' + application)).status, 404);
     const currentSheet=(await studentSession.request('/student/semesters')).data.find(item=>item.semester_id===calendar.semester);
     assert.ok(currentSheet);
@@ -294,11 +315,11 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.equal(fine.status,201,JSON.stringify(fine.error));
     const approveAdvisor=()=>staffSession.request(`/reviews/advisor/${application}/decision`,{ decision:'approve',signatureVersionId:adviser.signature });
     assert.equal((await approveAdvisor()).status,409);
-    assert.equal((await studentSession.request(`/student/fines/${fine.data.id}/payment`,
-      { method:'cash',paymentDate:day })).status,201);
+    const declare = () => studentSession.request(`/student/fines/${fine.data.id}/payment`, { method:'cash',paymentDate:day });
+    assert.deepEqual((await Promise.all([declare(), declare()])).map(result=>result.status).sort(),[201,409]);
     const payment=(await staffSession.request(`/payments/advisor/${fine.data.id}`)).data.payments[0].id;
-    assert.equal((await staffSession.request(`/payments/advisor/${fine.data.id}/verification`,
-      { decision:'verified',declarationId:payment })).status,200);
+    const verify = () => staffSession.request(`/payments/advisor/${fine.data.id}/verification`, { decision:'verified',declarationId:payment });
+    assert.deepEqual((await Promise.all([verify(), verify()])).map(result=>result.status).sort(),[200,409]);
     assert.equal((await studentSession.request('/student/applications/'+application)).data.status,'pending_advisor');
     assert.equal((await approveAdvisor()).status,200);
     assert.equal((await hodSession.request(`/reviews/hod/${application}/decision`,{ decision:'approve',signatureVersionId:head.signature })).status,200);
@@ -313,10 +334,18 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.notEqual(updated.data.id,adviser.signature);
     const after=(await studentSession.request(`/student/applications/${application}/signatures/mentor`)).bytes;
     assert.deepEqual(before,after);
-    await assert.rejects(rows(pool,'UPDATE signature_version_image SET content=content WHERE version_id=?',[adviser.signature]),
-      {code:'ER_SIGNAL_EXCEPTION'});
-    await assert.rejects(rows(pool,'UPDATE approval_decision SET remarks=remarks WHERE application_id=?',[application]),
-      {code:'ER_SIGNAL_EXCEPTION'});
+    const immutableError = error => (tidb ? ['ER_TABLEACCESS_DENIED_ERROR', 'ER_COLUMNACCESS_DENIED_ERROR']
+      : ['ER_SIGNAL_EXCEPTION']).includes(error.code);
+    await assert.rejects(rows(runtime,'UPDATE signature_version_image SET content=content WHERE version_id=?',[adviser.signature]),
+      immutableError);
+    await assert.rejects(rows(runtime,'UPDATE approval_decision SET remarks=remarks WHERE application_id=?',[application]),
+      immutableError);
+    if (tidb) {
+      await assert.rejects(rows(runtime, 'UPDATE signature_version SET sha256=sha256 WHERE id=?', [adviser.signature]),
+        {code:'ER_COLUMNACCESS_DENIED_ERROR'});
+      await assert.rejects(rows(runtime, 'DELETE FROM payment_verification WHERE declaration_id=?', [payment]),
+        immutableError);
+    }
     assert.equal((await foreignStudent.request(`/student/applications/${application}/signatures/mentor`)).status,404);
     assert.equal((await wrongHod.request(`/signatures/review/hod/${application}/mentor`)).status,404);
     const notices = (await studentSession.request('/notifications')).data;

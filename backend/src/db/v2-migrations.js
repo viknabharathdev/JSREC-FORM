@@ -1,4 +1,4 @@
-import { one, rows } from './mysql.js';
+import { engineFor, one, rows, tidbCapabilities, tidbChecks } from './mysql.js';
 
 const tables = [
   `CREATE TABLE IF NOT EXISTS jsrec_v2_revision (
@@ -24,9 +24,10 @@ const tables = [
 const immutable = ['signature_version_image', 'advisor_intake'];
 
 export async function migrateV2(pool) {
+  if (engineFor(pool) === 'tidb') return migrateTidb(pool);
   const connection = await pool.getConnection();
-  const { name } = await one(connection, "SELECT CONCAT('jsrec-v2:', LEFT(DATABASE(), 50)) AS name");
   try {
+    const { name } = await one(connection, "SELECT CONCAT('jsrec-v2:', LEFT(DATABASE(), 50)) AS name");
     const { acquired } = await one(connection, 'SELECT GET_LOCK(?,10) AS acquired', [name]);
     if (!acquired) throw new Error('Another database migration is in progress.');
     try {
@@ -48,4 +49,17 @@ export async function migrateV2(pool) {
       try { await one(connection, 'SELECT RELEASE_LOCK(?)', [name]); } catch { connection.destroy(); }
     }
   } finally { connection.release(); }
+}
+
+async function migrateTidb(db) {
+  await tidbCapabilities(db);
+  const base = await one(db, 'SELECT version_num FROM alembic_version');
+  if (base?.version_num !== '0018') throw new Error('Initialize or copy the Alembic 0018 baseline before applying TiDB migrations.');
+  for (const statement of tables) await rows(db, statement);
+  const { revision } = await one(db, 'SELECT MAX(version) AS revision FROM jsrec_v2_revision');
+  if (![1, 2].includes(Number(revision))) throw new Error('The TiDB destination requires a recognized V2 revision.');
+  const constraint = (await tidbChecks(db, 'approval_decision')).find(check => check.name === 'ck_approval_signature_required');
+  if (constraint?.enforced !== 'YES') throw new Error('Initialize the TiDB destination with the enforced approval signature constraint.');
+  if (Number(revision) === 2) return;
+  await rows(db, 'INSERT INTO jsrec_v2_revision (version,applied_at) VALUES (2,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE version=version');
 }

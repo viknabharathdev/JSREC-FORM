@@ -1,7 +1,9 @@
 import { constants } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { loadConfig } from '../config.js';
-import { database, rows } from './mysql.js';
+import { database, revisionFor, rows, schemaReady, transaction } from './mysql.js';
+import { grantTidbRuntime, verifyTidbRuntime } from './tidb-grants.js';
+import { initializeTidb, transferTidb } from './tidb-transfer.js';
 import { migrateV2 } from './v2-migrations.js';
 import { readSignature, signaturePath } from '../domain/signature-files.js';
 import { readStoredSignature } from '../domain/signatures.js';
@@ -28,7 +30,8 @@ async function transfer(pool, config, exporting) {
       } else {
         const data = await readSignature(config.signatureDirectory, version);
         try {
-          await rows(pool, 'INSERT INTO signature_version_image (version_id,content) VALUES (?,?)', [version.id, data]);
+          await transaction(pool, db => rows(db, 'INSERT INTO signature_version_image (version_id,content) VALUES (?,?)',
+            [version.id, data]), { largeEntry: data.length > 5 * 1024 * 1024 });
         } catch (error) {
           if (error.code !== 'ER_DUP_ENTRY') throw error;
           await readStoredSignature(pool, version);
@@ -40,6 +43,29 @@ async function transfer(pool, config, exporting) {
   }
 }
 
+async function tidbCommand(pool) {
+  const mode = process.argv[3];
+  if (mode === 'init') {
+    await initializeTidb(pool, { fresh: true });
+    await migrateV2(pool);
+    console.log('TiDB initialized at Alembic 0018 and V2 revision 2.');
+  } else if (mode === 'copy' || mode === 'verify') {
+    const copying = mode === 'copy';
+    const result = await transferTidb(pool, process.env, { copy: copying });
+    if (copying) await migrateV2(pool);
+    console.log(JSON.stringify({ operation: mode, ...result }));
+  } else if (mode === 'grant' || mode === 'check') {
+    if (!await schemaReady(pool)) throw new Error('Apply the TiDB revision and verify the signature import before granting or checking runtime access.');
+    if (mode === 'grant') {
+      await grantTidbRuntime(pool, process.env.JSREC_TIDB_RUNTIME_USER, process.env.JSREC_TIDB_RUNTIME_HOST);
+      console.log('TiDB runtime privileges applied.');
+    } else {
+      await verifyTidbRuntime(pool);
+      console.log('TiDB TLS connection, schema revision and runtime grants verified.');
+    }
+  } else throw new Error('Choose db:tidb init, copy, verify, grant or check.');
+}
+
 async function run() {
   const config = loadConfig();
   const pool = database(config.database);
@@ -47,7 +73,11 @@ async function run() {
     switch (process.argv[2]) {
       case 'migrate':
         await migrateV2(pool);
-        console.log('V2 schema revision 1 is ready.');
+        console.log(`V2 schema revision ${revisionFor(pool)} is ready.`);
+        break;
+      case 'tidb':
+        if (config.database.engine !== 'tidb') throw new Error('Set JSREC_DB_ENGINE=tidb to use the TiDB operator commands.');
+        await tidbCommand(pool);
         break;
       case 'import-signatures':
         console.log(`Verified and imported ${await transfer(pool, config, false)} private images.`);
@@ -55,13 +85,14 @@ async function run() {
       case 'export-signatures':
         console.log(`Verified or exported ${await transfer(pool, config, true)} private images.`);
         break;
-      default: throw new Error('Choose migrate, import-signatures, or export-signatures.');
+      default: throw new Error('Choose migrate, tidb, import-signatures, or export-signatures.');
     }
   } finally { await pool.end(); }
 }
 
 run().catch(error => {
-  const message = error.code ? 'Check the MySQL credentials, required schema and private signature directory.' : error.message;
+  const message = error.code ?
+    `Database or file operation failed (${error.code}). Check the selected engine, credentials, schema and private paths.` : error.message;
   console.error(message);
   process.exitCode = 1;
 });

@@ -44,7 +44,7 @@ export async function replaceSignature(pool, actor, bytes) {
       VALUES (?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP(),1)`, [account.faculty_id, key, checksum(bytes)]);
     await rows(db, 'INSERT INTO signature_version_image (version_id,content) VALUES (?,?)', [version.insertId, bytes]);
     return { id: version.insertId };
-  });
+  }, { largeEntry: bytes.length > 5 * 1024 * 1024 });
 }
 
 export async function ownSignature(db, actor, versionId) {

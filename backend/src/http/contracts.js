@@ -31,7 +31,7 @@ export function errors(logger) {
       error = new ApiError(400, 'invalid_json', 'Send a valid JSON request.');
     } else if (error.type === 'entity.too.large') {
       error = new ApiError(413, 'payload_too_large', 'The request exceeds the permitted size.');
-    } else if (['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(error.code)) {
+    } else if (['ER_DUP_ENTRY', 'ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(error.code) || error.errno === 9007) {
       error = conflict('The record changed while saving. Refresh and try again.');
     }
     if (error.retryAfter) res.set("Retry-After", String(error.retryAfter));
