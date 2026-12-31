@@ -73,6 +73,13 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     const author = await student('REG');
     const other = await student('ALT');
 
+    await assert.rejects(rows(pool, `INSERT INTO mentor_assignment
+      (student_id,academic_year_id,mentor_group_id,starts_on) VALUES (?,?,?,?)`,
+    [author.studentId, calendar.year, group, day]), { code: 'ER_DUP_ENTRY' });
+    await assert.rejects(rows(pool, `INSERT INTO semester_sheet
+      (student_id,academic_year_id,semester_id) VALUES (?,?,?)`,
+    [author.studentId, calendar.year, calendar.semester]), { code: 'ER_DUP_ENTRY' });
+
     for (const reviewer of [adviser, head]) {
       const key = randomBytes(16).toString('hex');
       const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRFwAAAAASUVORK5CYII=', 'base64');
@@ -89,10 +96,10 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     function browser() {
       const cookies = new Map();
       let csrf;
-      const request = async (path, data, headers = {}) => {
+      const request = async (path, data, headers = {}, method = data === undefined ? 'GET' : 'POST') => {
         const binary=Buffer.isBuffer(data);
         const response = await fetch(base + path, {
-          method: data === undefined ? 'GET' : 'POST',
+          method,
           headers: { Cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join('; '),
             ...(data === undefined ? {} : { 'Content-Type': binary?'image/png':'application/json', 'X-CSRF-Token': csrf }), ...headers },
           body: data === undefined ? undefined : binary?data:JSON.stringify(data),
@@ -103,7 +110,9 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
           else cookies.delete(key);
         }
         const mime=response.headers.get('content-type');
-        if(mime?.startsWith('image/')||mime?.startsWith('application/pdf'))return {status:response.status,bytes:Buffer.from(await response.arrayBuffer())};
+        if(mime?.startsWith('image/')||mime?.startsWith('application/pdf')||mime?.startsWith('text/csv')) {
+          return {status:response.status,bytes:Buffer.from(await response.arrayBuffer())};
+        }
         return { status: response.status, ...(await response.json()) };
       };
       const refresh = async () => { csrf = (await request('/auth/csrf')).data.csrf; };
@@ -115,11 +124,26 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       return { request, refresh, login };
     }
 
+    const guest = browser();
+    assert.equal((await guest.request('/ready')).data.v2Revision, 1);
+    for (const path of ['/auth/session', '/account', '/admin/explorer', '/faculty/classes', '/hod/students',
+      '/student/dashboard', '/reviews/mentor', '/payments/advisor', '/signatures', '/notifications',
+      '/records/1', '/semesters/1/download']) {
+      assert.equal((await guest.request(path)).status, 401, path);
+    }
+    assert.equal((await guest.request('/nonexistent')).status, 404);
     const administrator = browser();
     await administrator.login({ role:'admin',code:adminCode });
     assert.equal((await administrator.request('/admin/explorer/initialize',{})).status,403);
     assert.equal((await administrator.request('/auth/confirm',{ password })).status,200);
-    const future = String(2100+Number.parseInt(suffix.slice(0,4),16)%1000);
+    for (const path of ['/admin/dashboard', '/admin/explorer', '/admin/catalog/department',
+      '/admin/lookup/student', '/admin/accounts', '/admin/invitations', '/admin/settings',
+      '/admin/audit', '/admin/audit?kind=authentication', '/admin/roster/template.csv']) {
+      assert.equal((await administrator.request(path)).status, 200, path);
+    }
+    const { next_year: nextYear } = await one(pool,
+      'SELECT GREATEST(2100, COALESCE(YEAR(MAX(ends_on)) + 1, 2100)) AS next_year FROM academic_year');
+    const future = String(nextYear);
     const academic = await administrator.request('/admin/catalog/year',
       { values:{name:'Synthetic '+suffix,startsOn:future+'-06-01',endsOn:String(Number(future)+1)+'-06-01'} });
     assert.equal(academic.status,201,JSON.stringify(academic.error));
@@ -134,6 +158,10 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.match(rejected.error.fields.endsOn,/exclusive end/);
     const term=await administrator.request('/admin/catalog/semester',{ trail,values });
     assert.equal(term.status,201,JSON.stringify(term.error));
+    assert.equal((await administrator.request('/admin/cohort',
+      { semesterId:term.data.id, yearLevelId:level, number:4 },{},'PUT')).status,200);
+    assert.equal((await one(pool,'SELECT number FROM semester_number WHERE semester_id=? AND year_level_id=?',
+      [term.data.id,level])).number,4);
     const target = await one(pool,'SELECT id FROM class_folder WHERE academic_year_id=? ORDER BY id LIMIT 1',[academic.data.id]);
     const code='ROSTER'+suffix;
     const csv='registration_number,name,college_email,class_id,starts_on,mentor_group_id\n'+
@@ -142,7 +170,18 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.equal(preview.status,201,JSON.stringify(preview.error));
     assert.equal(await one(pool,'SELECT id FROM student WHERE registration_number=?',[code]),null);
     assert.equal((await administrator.request(`/admin/roster/${preview.data.draft}/confirm`,{ confirm:true })).status,200);
+    assert.equal((await administrator.request(`/admin/roster/${preview.data.draft}/confirm`,{ confirm:true })).status,404);
     assert.ok(await one(pool,'SELECT id FROM student WHERE registration_number=?',[code]));
+    assert.equal((await administrator.request('/admin/roster/preview',{ csv:csv+csv.split('\n')[1]+'\n',classId:target.id })).status,422);
+    const reviewerChange=await administrator.request('/admin/assignments/advisor/preview',
+      { classId:target.id, facultyId:adviser.faculty });
+    assert.equal(reviewerChange.status,200);
+    assert.equal((await administrator.request('/admin/assignments/advisor/confirm',
+      { stamp:reviewerChange.data.stamp })).status,200);
+    assert.equal((await one(pool,'SELECT advisor_id FROM class_advisor_assignment WHERE class_folder_id=?',
+      [target.id])).advisor_id,adviser.faculty);
+    assert.equal((await administrator.request('/admin/assignments/advisor/confirm',
+      { stamp:reviewerChange.data.stamp })).status,409);
 
     const studentSession = browser();
     await studentSession.refresh();
@@ -150,6 +189,15 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       { 'X-CSRF-Token': 'incorrect' })).status, 403);
     assert.equal((await studentSession.request('/auth/login/faculty', { identifier: author.code, password })).status, 401);
     await studentSession.login(author);
+    assert.equal((await studentSession.request('/admin/explorer')).status,403);
+    assert.equal((await studentSession.request('/hod/students')).status,403);
+    assert.equal((await studentSession.request('/account/contact',{phone:'123'},{},'PATCH')).status,422);
+    assert.equal((await studentSession.request('/account/contact',{phone:'+91 90000 00000'},{},'PATCH')).status,200);
+    assert.equal((await studentSession.request('/account')).data.phone,'+91 90000 00000');
+    assert.equal((await administrator.request(`/admin/catalog/semester/${calendar.semester}/availability`, {pause:true})).status,200);
+    assert.equal((await studentSession.request('/student/dashboard')).data.canApply,false);
+    assert.equal((await administrator.request(`/admin/catalog/semester/${calendar.semester}/availability`, {pause:false})).status,200);
+    assert.equal((await studentSession.request('/student/dashboard')).data.canApply,true);
     assert.match((await one(pool, 'SELECT password_hash FROM account WHERE id=?', [author.account])).password_hash, /^scrypt:/);
     const randomLogin=browser();
     await randomLogin.refresh();
@@ -171,6 +219,16 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.equal((await staffSession.request('/faculty/classes/'+folder)).status,200);
     assert.equal((await hodSession.request('/hod/classes/'+folder)).status,200);
     assert.equal((await wrongHod.request('/hod/classes/'+folder)).status,404);
+    for (const [client,paths] of [
+      [staffSession, ['/faculty/capabilities','/faculty/options','/faculty/classes','/faculty/groups',
+        `/faculty/groups/${group}`,`/faculty/groups/${group}/students/${author.studentId}`,
+        '/faculty/records',`/faculty/records/${author.studentId}`,'/reviews/mentor','/payments/advisor','/signatures']],
+      [hodSession,['/hod/dashboard','/hod/options','/hod/classes','/hod/students',
+        `/hod/classes/${folder}/students/${author.studentId}`,`/hod/students/${author.studentId}`,
+        '/hod/faculty','/hod/unassigned','/reviews/hod']],
+    ]) {
+      for (const path of paths) assert.equal((await client.request(path)).status,200,path);
+    }
     const remoteFolder=await add(`INSERT INTO class_folder (academic_year_id,department_id,year_level_id,section_id,name)
       VALUES (?,?,?,?,?)`,[calendar.year,otherDepartment,level,section,'Synthetic cross-department class']);
     const crossCode='CROSS'+suffix;
@@ -197,7 +255,18 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     assert.equal(await one(pool,'SELECT id FROM account WHERE student_id=?',[crossStudent]),null);
     assert.equal((await unregistered.request('/auth/activate',activate)).status,201);
     assert.equal((await unregistered.request('/auth/activate/verify',{invitation,email})).status,422);
+    assert.equal((await staffSession.request(`/faculty/groups/${group}/students/${crossStudent}`,{},{},'DELETE')).status,200);
+    assert.equal((await one(pool,`SELECT COUNT(*) AS count FROM mentor_assignment
+      WHERE student_id=? AND mentor_group_id=? AND ends_on IS NOT NULL`,[crossStudent,group])).count,1);
+    assert.equal((await staffSession.request(`/faculty/groups/${group}/lookup?identifier=${crossCode}`)).data.id,crossStudent);
     const input = { kind: 'leave', date: day, description: 'Synthetic test leave' };
+    const rejectedApplication=await foreignStudent.request('/student/applications',
+      { ...input, description:'Synthetic terminal rejection' });
+    assert.equal(rejectedApplication.status,201);
+    const rejectedPath=`/reviews/mentor/${rejectedApplication.data.id}/decision`;
+    assert.equal((await staffSession.request(rejectedPath,{decision:'reject',remarks:'Synthetic test reason'})).status,200);
+    assert.equal((await foreignStudent.request('/student/applications/'+rejectedApplication.data.id)).data.status,'rejected');
+    assert.equal((await staffSession.request(rejectedPath,{decision:'approve',signatureVersionId:adviser.signature})).status,409);
     const attempts = await Promise.all([studentSession.request('/student/applications', input),
       studentSession.request('/student/applications', input)]);
     assert.deepEqual(attempts.map(result => result.status).sort(), [201, 409]);
@@ -209,11 +278,16 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
     const record=await studentSession.request('/student/semesters/'+currentSheet.id);
     assert.equal(record.status,200,JSON.stringify(record.error));
     assert.equal(record.data.applications[0].description,input.description);
+    assert.equal((await administrator.request('/admin/semesters/'+currentSheet.id)).status,200);
+    assert.equal((await staffSession.request('/records/'+currentSheet.id)).status,200);
+    assert.equal((await wrongHod.request('/records/'+currentSheet.id)).status,404);
     assert.equal((await wrongHod.request('/reviews/hod/' + application)).status, 404);
     assert.equal((await hodSession.request(`/reviews/hod/${application}/decision`,
       { decision: 'approve', signatureVersionId: head.signature })).status, 409);
     const fineInput={ amount:'125',reason:'Student did not inform the advisor' };
     assert.equal((await staffSession.request(`/reviews/mentor/${application}/fine`,fineInput)).status,403);
+    assert.equal((await staffSession.request(`/reviews/mentor/${application}/decision`,
+      { decision:'reject',remarks:'' })).status,422);
     const approveMentor=()=>staffSession.request(`/reviews/mentor/${application}/decision`,{ decision:'approve',signatureVersionId:adviser.signature });
     assert.deepEqual((await Promise.all([approveMentor(),approveMentor()])).map(result=>result.status).sort(),[200,409]);
     const fine=await staffSession.request(`/reviews/advisor/${application}/fine`,fineInput);
@@ -245,6 +319,12 @@ test('restored MySQL 8.4 enforces sessions, concurrent submission, fine holds an
       {code:'ER_SIGNAL_EXCEPTION'});
     assert.equal((await foreignStudent.request(`/student/applications/${application}/signatures/mentor`)).status,404);
     assert.equal((await wrongHod.request(`/signatures/review/hod/${application}/mentor`)).status,404);
+    const notices = (await studentSession.request('/notifications')).data;
+    assert.ok(notices.length);
+    assert.equal((await foreignStudent.request(`/notifications/${notices[0].id}/read`,{})).status,404);
+    assert.equal((await studentSession.request(`/notifications/${notices[0].id}/read`,{})).status,200);
+    assert.equal((await studentSession.request('/notifications/read-all',{})).status,200);
+    assert.equal((await studentSession.request('/notifications/summary')).data.unread,0);
 
     const previewPdf=await studentSession.request(`/semesters/${currentSheet.id}/preview`);
     assert.equal(previewPdf.status,200,JSON.stringify(previewPdf.error));

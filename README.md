@@ -31,6 +31,8 @@ UI reference checked at MNC Career Navigator revision `c42768eac476cbbae8bda2255
 
 The V2 Node suite passed six checks on MySQL 8.4.13. The scoped integration test covers V1 hashes, verified class selection and single-use enrollment, session and recovery revocation, exact-register cross-department mentorship, concurrent limits and approvals, advisor-only fines, immutable BLOB signatures, and revocable PDF downloads. The V1 reference passed 115 cases on SQLite and 115 on MySQL. A MySQL restore retained Alembic 0018, V2 revision 1, 21 triggers, four verified signature versions, and all three download permission events. Linux Chromium verified the full four-portal flow at 1920 × 1080, 1366 × 768, 768 × 1024, and 390 × 844.
 
+The V2 regression test also verifies protected routes, roster CSV replay, stale advisor assignment confirmations, semester submission controls, terminal rejections, and notification ownership. Reapplying the migration and signature import to a restored database preserves existing signatures and trigger definitions.
+
 The localhost benchmark used synthetic MySQL records, 10% application volume, and medians from five HTTP requests after warm-up. Directory responses are paginated and their SQL statement counts stayed constant across the three fixture sizes.
 
 | Request | 100 students | 1,000 students | 5,000 students |

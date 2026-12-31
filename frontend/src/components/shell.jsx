@@ -112,7 +112,9 @@ export function AppShell() {
           <Link className="icon-button notice-action" to={home + '/notifications'} aria-label={`Notifications${summary.data?.unread ? `, ${summary.data.unread} unread` : ''}`}>
             <Bell size={20} />{summary.data?.unread > 0 && <span className="unread-dot" />}
           </Link>
-          <Link className="profile-chip" to={home + '/profile'}><UserRound size={18} /><span>{actor.name}</span></Link>
+          <Link className="profile-chip" to={home + '/profile'} aria-label={`Profile for ${actor.name}`}>
+            <UserRound size={18} aria-hidden="true" /><span>{actor.name}</span>
+          </Link>
         </div>
       </div>
       <main className="content" id="main-content"><Notice error={error} /><Outlet /></main>
